@@ -14,6 +14,8 @@ const {
   readPendingUpdate,
   sanitizePending,
   spawnHelper,
+  stripDevicePath,
+  windowsLongPath,
   updateLogPath,
   writeHelper,
   writePendingUpdate,
@@ -25,6 +27,8 @@ const {
   readPendingUpdate: (dir: string) => { confirmed: boolean; version: string; applyOnQuit: boolean } | null;
   sanitizePending: (value: unknown) => { confirmed: boolean } | null;
   spawnHelper: (script: string, spawnImpl: (file: string, args: string[], opts: { timeout?: number; encoding?: string }) => { status?: number | null; stdout?: string; stderr?: string }) => { status?: number | null };
+  stripDevicePath: (filePath: string) => string;
+  windowsLongPath: (filePath: string) => string;
   updateLogPath: (script: string) => string;
   writeHelper: (plan: Record<string, unknown>) => string;
   writePendingUpdate: (dir: string, record: Record<string, unknown>) => { version: string };
@@ -125,12 +129,23 @@ describe('apply-update helper', () => {
     expect(launchText).toContain('Win32_Process');
     expect(launchText).toContain('Invoke-CimMethod');
     expect(launchText).toContain('-WindowStyle Hidden');
-    expect(launchText).toContain(file);
+    expect(launchText).toContain(windowsLongPath(file));
     expect(launchText).not.toContain('delete-app-data');
     expect(existsSync(calls[0].args.at(-1) as string)).toBe(false);
     const log = readFileSync(updateLogPath(file), 'utf8');
     expect(log).toContain('node launching helper');
     expect(log).toContain('launcher status 0');
+    const launchFile = calls[0].args.at(-1) as string;
+    expect(launchFile).toBe(windowsLongPath(launchFile));
+    expect(launchFile.replace(/\\/g, '/')).toMatch(/apply-update-launch\.ps1$/);
+  });
+
+  it('strips the Windows device prefix so powershell.exe -File can open the helper', () => {
+    expect(stripDevicePath('\\\\?\\C:\\Users\\runneradmin\\AppData\\Local\\Temp\\apply-update-launch.ps1')).toBe(
+      'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\apply-update-launch.ps1',
+    );
+    expect(stripDevicePath('\\\\?\\UNC\\server\\share\\apply-update-launch.ps1')).toBe('\\\\server\\share\\apply-update-launch.ps1');
+    expect(stripDevicePath('C:\\Temp\\apply-update-launch.ps1')).toBe('C:\\Temp\\apply-update-launch.ps1');
   });
 });
 

@@ -126,6 +126,9 @@ test('starts a game, moves, founds, terraforms, saves, and opens diplomacy', asy
   await expect(page.getByTestId('ai-thinking')).toBeHidden();
   await dismissTechTree(page);
 
+  if (await page.locator('[data-testid="unit-list"] .on, [data-testid="city-list"] .on').count()) {
+    await page.keyboard.press('Escape');
+  }
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pause-menu')).toBeVisible();
   await expect(page.getByTestId('audio-settings')).toBeVisible();
@@ -144,6 +147,9 @@ test('starts a game, moves, founds, terraforms, saves, and opens diplomacy', asy
   await page.getByTestId('end-turn').click();
   await expect(page.getByTestId('calendar')).toHaveText('Year 2460, Week 3');
   await dismissTechTree(page);
+  if (await page.locator('[data-testid="unit-list"] .on, [data-testid="city-list"] .on').count()) {
+    await page.keyboard.press('Escape');
+  }
   await page.keyboard.press('Escape');
   await page.getByTestId('pause-load').click();
   await page.getByTestId('load-slot-1').click();

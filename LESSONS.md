@@ -4,7 +4,13 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 
 ## App-specific lessons
 
-(none yet)
+- 2026-11-30: A tech-tree click that rebuilds the overlay eats the second half of a double-click. Select in place, and start research from the click whose detail is 2.
+- 2026-11-30: Zoom that only changes scale, with the origin at the top left, leaves the player on the corner the zoom landed on. Panning has to move x and y, and zoom has to stay aimed at the pointer.
+- 2026-11-30: Human cities repeated a finished unit because the economy loop kept the same design. Stop after one completion and ask for the next order.
+- 2026-11-30: A 60-game difficulty cell is too noisy for a 5–17 win gate. Judge faction balance on the 240-game overall rate (10–25%). Easy Clio at 4/60 on two seeds was one win under that cell floor while Clio's overall rate stayed inside the band.
+- 2026-11-30: Electron's crashReporter still requires a submitURL when uploads are off. Point it at the GitHub issues URL, leave uploadToServer false, and let the player send a local zip.
+- 2026-11-30: The Windows upgrade job's TEMP is an 8.3 path (`C:\\Users\\RUNNER~1\\...`). powershell.exe -File says that file does not exist when short names are disabled. Resolve TEMP with `%~fI` and pass the long path to -File.
+- 2026-11-30: Proxima 0.4.1 deletes `%TEMP%\\Proxima` on startup when no update is pending. The upgrade test must stage the new installer after that sweep, or the helper script is gone before PowerShell starts.
 
 ## General lessons (from Eve's shared app-build-lessons skill; Eve keeps this section in sync)
 
@@ -25,6 +31,10 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - Respect safe-area insets on all edges.
 - A raised center FAB needs bottom scroll padding on every tab (the measured rise plus a margin) so the last control never sits under it. (Recipe app 1.0.9: 32dp of padding left Add recipe under the +.)
 - In a row with a text input plus buttons, the input flex-shrinks with `minWidth: 0` and the buttons keep their natural width, so nothing is clipped at 360dp. (Recipe app 1.0.9: Cancel was pushed off the card.)
+
+### Pointer and downloads
+- Do not call setPointerCapture on pointerdown if that press should also be a click. Capture after the pointer has moved, or the click never reaches the button.
+- Do not revoke a blob download URL in the same turn as the click that starts the download. The browser needs the URL until the download begins.
 
 ### Platform APIs
 - Guard platform-specific React Native APIs (for example `TextInput.State`) with `typeof` before calling them, because the web build produces the screenshots. (Recipe app 1.0.9: `currentlyFocusedInput` is missing on web and threw on every focus.)

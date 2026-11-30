@@ -163,6 +163,43 @@ describe('a new game', () => {
     expect(rushed.ok).toBe(true);
     expect(game.state.factions.helm.credits).toBe(before - 10);
     expect(game.unitsOf('helm').some((unit) => unit.name === 'Scout Walker' && unit.x === city.x)).toBe(true);
+    expect(city.needsOrder).toBe(true);
+    expect(city.production).toBeNull();
+  });
+
+  it('asks for a new order when a human city finishes a unit', () => {
+    const game = newGame(4);
+    const settler = game.unitsOf('helm').find((unit) => unit.canFound)!;
+    game.foundCity(settler.id);
+    const city = game.citiesOf('helm')[0];
+    game.setProduction(city.id, 'scout-walker');
+    city.production!.progress = city.production!.cost;
+    const before = game.unitsOf('helm').filter((unit) => unit.name === 'Scout Walker').length;
+    const ended = game.endTurn();
+    expect(ended.ok).toBe(true);
+    expect(game.unitsOf('helm').filter((unit) => unit.name === 'Scout Walker')).toHaveLength(before + 1);
+    expect(city.production).toBeNull();
+    expect(city.needsOrder).toBe(true);
+    const blocked = game.endTurn();
+    expect(blocked.ok).toBe(false);
+    const ordered = game.setProduction(city.id, 'line-infantry');
+    expect(ordered.ok).toBe(true);
+    expect(city.needsOrder).toBe(false);
+    expect(city.production?.designId).toBe('line-infantry');
+  });
+
+  it('keeps building for a rival after a unit finishes', () => {
+    const game = newGame(4);
+    game.state.whoseTurn = 'verdantia';
+    const settler = game.unitsOf('verdantia').find((unit) => unit.canFound)!;
+    game.foundCity(settler.id);
+    const city = game.citiesOf('verdantia')[0];
+    game.setProduction(city.id, 'scout-walker');
+    city.production!.progress = city.production!.cost;
+    game.state.whoseTurn = 'helm';
+    game.playRivals(['verdantia']);
+    expect(city.needsOrder).toBe(false);
+    expect(city.production).not.toBeNull();
   });
 
   it('round-trips through a save', () => {

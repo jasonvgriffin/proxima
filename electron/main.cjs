@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, dialog, net } = require('electron');
+const { app, BrowserWindow, crashReporter, ipcMain, session, shell, dialog, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
@@ -23,9 +23,18 @@ const {
 } = require('../shared/applyUpdate.cjs');
 const { contentSecurityPolicy, isAppNavigation, isInsideDir } = require('../shared/security.cjs');
 const { installProcessGuards, FRIENDLY } = require('../shared/processGuards.cjs');
+const { buildReport, isAllowedReportUrl } = require('../shared/reportBundle.cjs');
 
 app.setName('Proxima');
 app.setPath('userData', path.join(app.getPath('appData'), 'Proxima'));
+app.setPath('crashDumps', path.join(app.getPath('userData'), 'crashes'));
+crashReporter.start({
+  productName: 'Proxima',
+  companyName: 'Proxima',
+  submitURL: 'https://github.com/jasonvgriffin/proxima/issues',
+  uploadToServer: false,
+  compress: true,
+});
 
 const dev = process.argv.includes('--dev');
 const appRoot = path.resolve(__dirname, '..');
@@ -256,6 +265,31 @@ if (!gotLock) {
     ipcMain.handle('app:report-error', trusted((_event, message) => {
       log.write('error', String(message ?? ''));
     }));
+    ipcMain.handle('log:write', trusted((_event, level, message) => {
+      log.write(level === 'error' ? 'error' : 'info', String(message ?? ''));
+    }));
+    ipcMain.handle('report:prepare', trusted((_event, summary) => {
+      const text = String(summary ?? '').slice(0, 2000);
+      const outFile = path.join(app.getPath('temp'), 'Proxima', 'reports', `proxima-report-${Date.now()}.zip`);
+      const report = buildReport({
+        version: app.getVersion(),
+        summary: text,
+        logDir: path.join(app.getPath('userData'), 'logs'),
+        crashDir: app.getPath('crashDumps'),
+        outFile,
+      });
+      log.write('info', `Report zip ${report.zipPath}`);
+      return { githubUrl: report.githubUrl, mailto: report.mailto, savedAt: report.zipPath };
+    }));
+    ipcMain.handle('report:open', trusted((_event, url) => {
+      const target = String(url ?? '');
+      if (!isAllowedReportUrl(target)) {
+        log.write('error', 'Refused a report link that was not GitHub or email.');
+        return false;
+      }
+      shell.openExternal(target);
+      return true;
+    }));
     ipcMain.handle('settings:get', trusted(() => settings.read()));
     ipcMain.handle('settings:set-update-check', trusted((_event, enabled) => {
       settings.update({ updateCheck: enabled === true, updatePromptSeen: true });
@@ -393,6 +427,7 @@ if (!gotLock) {
     } catch (error) {
       log.write('error', error instanceof Error ? (error.stack || error.message) : String(error));
     }
+    log.write('info', `Proxima ${app.getVersion()} starting. Crash dumps stay in ${app.getPath('crashDumps')}. Uploads are off.`);
     hardenSession();
     registerIpc();
     createWindow();

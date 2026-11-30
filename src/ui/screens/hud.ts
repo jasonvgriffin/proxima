@@ -8,9 +8,11 @@ import { eventPopupAction } from '../../core/events';
 import { tileYield } from '../../core/economy';
 import { biomeClass, formatCalendar, terraformEnergy, terraformFee, terraformTurns } from '../../core/rules';
 import { historyActor } from '../../core/tilelog';
+import { turnsToFinish } from '../../core/researchPath';
 import { formerTechLevel, techById } from '../../core/tech';
 import { type Unit } from '../../core/types';
 import { MapView } from '../../render/mapview';
+import { cycleSelection } from '../selection';
 import { esc } from '../text';
 
 export function mountGame(this: App) {
@@ -60,11 +62,21 @@ export function showThinking(this: App, on: boolean) {
 export function refreshGame(this: App) {
   const game = this.game;
   if (!game || !this.gameMounted) return;
+  if (this.selectedUnit != null && !game.unitById(this.selectedUnit)) this.selectedUnit = null;
+  if (this.selectedCity != null && !game.state.cities.some((city) => city.id === this.selectedCity)) this.selectedCity = null;
   game.noteSight();
   const faction = game.state.factions[game.state.playerFaction];
   const rates = game.ratesFor(game.state.playerFaction);
   const cal = game.calendar();
   const research = faction.researching ? techById(faction.researching) : undefined;
+  const turnsLeft = research ? turnsToFinish(research.cost, faction.researchPoints, rates.research) : null;
+  const turnLabel = !research
+    ? 'Choose'
+    : turnsLeft == null
+      ? 'no income'
+      : turnsLeft === 0
+        ? 'ready'
+        : `${turnsLeft} turn${turnsLeft === 1 ? '' : 's'}`;
   this.stage.querySelector('#topbar')!.innerHTML = `
     <strong class="brand">Proxima</strong>
     <div data-testid="calendar">${esc(cal.label)}</div>
@@ -73,7 +85,7 @@ export function refreshGame(this: App) {
       <div class="chip"><span>Minerals</span><b>${rates.minerals}/t</b></div>
       <div class="chip"><span>Nutrients</span><b>${rates.nutrients}/t</b></div>
       <div class="chip"><span>Energy</span><b>${faction.energy}</b></div>
-      <button type="button" class="chip chip-btn" data-action="open-research" data-testid="research-chip"><span>Research</span><b>${research ? `${faction.researchPoints}/${research.cost}` : faction.researchPoints}</b></button>
+      <button type="button" class="chip chip-btn research-chip" data-action="open-research" data-testid="research-chip" title="${research ? esc(research.name) : 'Research'}"><span>${research ? esc(research.name) : 'Research'}</span><b>${research ? `${faction.researchPoints}/${research.cost} · ${esc(turnLabel)}` : faction.researchPoints}</b></button>
       <div class="chip"><span>Credits</span><b>${faction.credits}</b></div>
     </div>
     <button class="btn small ${this.map?.showGrid ? 'on' : ''}" data-action="toggle-grid" data-testid="toggle-grid">${this.map?.showGrid ? 'Grid on' : 'Grid'}</button>
@@ -110,6 +122,7 @@ export function refreshGame(this: App) {
     else if (game.state.playerDefeated) this.openDefeat();
   }
   this.paintEmblems();
+  this.openProductionPromptIfNeeded();
 }
 
 export function unitIcon(this: App, unit: Unit, large = false): string {
@@ -147,7 +160,9 @@ export function inspector(this: App): string {
       <h3>${esc(unit.name)}</h3>
       <p class="muted">${esc(unit.role)} · atk ${unit.attack} · def ${unit.defense} · move ${unit.movesLeft}/${unit.maxMoves}${unit.transport ? ` · transport ${unit.cargo.length}/${unit.transport}` : ''}</p>
       ${unit.aboard != null ? '<p>Aboard a ship. It unloads on a coastal tile.</p>' : ''}
+      ${occupantPicker.call(this, unit.x, unit.y)}
       <div class="stack">
+        <button class="btn" data-action="deselect" data-testid="deselect">Deselect</button>
         ${unit.canFound ? `<button class="btn primary" data-action="found-city" data-testid="found-city">Found city</button>` : ''}
         ${unit.canTerraform ? `<button class="btn" data-action="terraform-open" data-testid="terraform-open">Terraform this tile</button>` : ''}
         <button class="btn" data-action="show-tile" data-testid="show-tile">This tile</button>
@@ -163,7 +178,9 @@ export function inspector(this: App): string {
         <button class="btn small" data-action="open-profile-game">Faction profile</button>
       </div>`;
   }
-  if (city && city.factionId === game.state.playerFaction) return cityInspector(game, city);
+  if (city && city.factionId === game.state.playerFaction) {
+    return `${occupantPicker.call(this, city.x, city.y)}${cityInspector(game, city)}<button class="btn" data-action="deselect" data-testid="deselect">Deselect</button>`;
+  }
   if (this.focusTile) return this.tilePanel();
   return `<h3>${esc(FACTIONS[game.state.playerFaction].name)}</h3><p class="muted">Select a unit, a city, or a map tile. Press I over a tile, or shift-click it, for its history. Press T for the tech tree. Unexplored ground stays dark. Ground you have seen stays dim, including the works last seen there. Harsh climates wear a unit down until you research Sealed Habitats. Geothermal Wells later add energy on rocky ground.</p>`;
 }
@@ -235,9 +252,33 @@ export function openTile(this: App, x: number, y: number) {
   this.refreshGame();
 }
 
-export function onTile(this: App, x: number, y: number, mods: { shift: boolean; alt: boolean } = { shift: false, alt: false }) {
+export function occupantPicker(this: App, x: number, y: number): string {
+  const game = this.game;
+  if (!game) return '';
+  const units = game.state.units.filter(
+    (unit) => unit.x === x && unit.y === y && unit.factionId === game.state.playerFaction && unit.aboard == null,
+  );
+  const city = game.cityAt(x, y);
+  const ownCity = city && city.factionId === game.state.playerFaction ? city : null;
+  if (!units.length || !ownCity) return '';
+  return `<div class="row" data-testid="occupant-picker">
+    ${units.map((unit) => `<button class="btn small ${unit.id === this.selectedUnit ? 'on' : ''}" data-action="select-unit" data-id="${unit.id}">${esc(unit.name)}</button>`).join('')}
+    <button class="btn small ${ownCity.id === this.selectedCity ? 'on' : ''}" data-action="select-city" data-id="${ownCity.id}">${esc(ownCity.name)}</button>
+  </div>`;
+}
+
+export function onTile(this: App, x: number, y: number, mods: { shift: boolean; alt: boolean; button?: number } = { shift: false, alt: false }) {
   const game = this.game;
   if (!game) return;
+  const ownUnits = game.state.units.filter(
+    (unit) => unit.x === x && unit.y === y && unit.factionId === game.state.playerFaction && unit.aboard == null,
+  );
+  const cityHere = game.cityAt(x, y);
+  const ownCity = cityHere && cityHere.factionId === game.state.playerFaction ? cityHere : null;
+  if (mods.button === 2) {
+    if (!ownUnits.length && !ownCity) this.clearSelection();
+    return;
+  }
   if (mods.shift || mods.alt) {
     this.openTile(x, y);
     return;
@@ -257,21 +298,15 @@ export function onTile(this: App, x: number, y: number, mods: { shift: boolean; 
       return;
     }
   }
-  const own = game.state.units.find((unit) => unit.x === x && unit.y === y && unit.factionId === game.state.playerFaction && unit.aboard == null);
-  if (own) {
-    this.selectedUnit = own.id;
-    this.selectedCity = null;
+  if (ownUnits.length || ownCity) {
+    const next = cycleSelection(
+      { unitId: this.selectedUnit, cityId: this.selectedCity },
+      { unitIds: ownUnits.map((unit) => unit.id), cityId: ownCity?.id ?? null },
+    );
+    this.selectedUnit = next.unitId;
+    this.selectedCity = next.cityId;
     this.focusTile = { x, y };
-    this.preferTile = false;
-    this.refreshGame();
-    return;
-  }
-  const city = game.cityAt(x, y);
-  if (city && city.factionId === game.state.playerFaction) {
-    this.selectedCity = city.id;
-    this.selectedUnit = null;
-    this.focusTile = { x, y };
-    this.preferTile = false;
+    this.preferTile = next.unitId == null && next.cityId == null;
     this.refreshGame();
     return;
   }

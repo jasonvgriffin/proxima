@@ -69,11 +69,15 @@ export interface PlatformClient {
   onDownloadProgress(callback: (progress: DownloadProgress) => void): () => void;
   onQuitAndApply(callback: () => void): () => void;
   onFriendlyError(callback: (message: string) => void): () => void;
+  writeLog(level: 'info' | 'error', message: string): Promise<void>;
+  prepareReport(summary: string): Promise<{ githubUrl: string; mailto: string; savedAt: string }>;
+  openReport(url: string): Promise<boolean>;
 }
 
 class BrowserPlatform implements PlatformClient {
   kind = 'browser' as const;
   private updateCheck = false;
+  private lines: string[] = [];
 
   async getVersion() {
     return APP_VERSION;
@@ -142,6 +146,40 @@ class BrowserPlatform implements PlatformClient {
   onFriendlyError() {
     return () => {};
   }
+
+  async writeLog(level: 'info' | 'error', message: string) {
+    this.lines.push(`${new Date().toISOString()} ${level} ${message}`);
+    if (this.lines.length > 200) this.lines.shift();
+  }
+
+  async prepareReport(summary: string) {
+    const { githubIssueUrl, mailto: mailtoUrl } = reportUrls(summary);
+    const text = [...this.lines, summary].join('\n');
+    const blob = new Blob([text], { type: 'text/plain' });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'proxima-report.txt';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1500);
+    return { githubUrl: githubIssueUrl, mailto: mailtoUrl, savedAt: 'proxima-report.txt (downloaded)' };
+  }
+
+  async openReport(url: string) {
+    if (!url.startsWith('mailto:?') && !url.startsWith('https://github.com/jasonvgriffin/proxima/issues/new')) return false;
+    window.open(url, '_blank', 'noopener');
+    return true;
+  }
+}
+
+function reportUrls(summary: string): { githubIssueUrl: string; mailto: string } {
+  const version = APP_VERSION;
+  const title = `Proxima ${version} report`;
+  const body = `Attach the report from this computer. Proxima does not upload it.\n\n${summary}`;
+  return {
+    githubIssueUrl: `https://github.com/jasonvgriffin/proxima/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`,
+    mailto: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`,
+  };
 }
 
 class DesktopPlatform implements PlatformClient {
@@ -231,6 +269,18 @@ class DesktopPlatform implements PlatformClient {
 
   onFriendlyError(callback: (message: string) => void) {
     return this.bridge.onFriendlyError(callback);
+  }
+
+  writeLog(level: 'info' | 'error', message: string) {
+    return this.bridge.writeLog(level, message);
+  }
+
+  prepareReport(summary: string) {
+    return this.bridge.prepareReport(summary);
+  }
+
+  openReport(url: string) {
+    return this.bridge.openReport(url);
   }
 }
 

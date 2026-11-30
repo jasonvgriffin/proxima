@@ -235,9 +235,14 @@ export function renderTechTree(model: TechTreeModel): string {
       </div>
       <p class="tech-tree-status">${model.points} banked · ${model.rate > 0 ? `${model.rate}/turn` : 'no research income yet'}${current ? ` · now ${esc(current.name)}` : ''}${goal ? ` · goal ${esc(goal.name)}` : ''}</p>
       <div class="tech-tree-tools">
+        <button type="button" class="btn small" data-action="tree-pan" data-dx="0" data-dy="-160" data-testid="tree-pan-up">Up</button>
+        <button type="button" class="btn small" data-action="tree-pan" data-dx="0" data-dy="160" data-testid="tree-pan-down">Down</button>
+        <button type="button" class="btn small" data-action="tree-pan" data-dx="-160" data-dy="0" data-testid="tree-pan-left">Left</button>
+        <button type="button" class="btn small" data-action="tree-pan" data-dx="160" data-dy="0" data-testid="tree-pan-right">Right</button>
         <button type="button" class="btn small" data-action="tree-zoom-out" data-testid="tree-zoom-out">−</button>
         <button type="button" class="btn small" data-action="tree-zoom-in" data-testid="tree-zoom-in">+</button>
         <button type="button" class="btn small" data-action="tree-fit" data-testid="tree-fit">Fit</button>
+        <button type="button" class="btn small" data-action="tree-current" data-testid="tree-current">Current</button>
         <button type="button" class="btn small" data-action="close" data-testid="tech-tree-close">Close</button>
       </div>
     </div>
@@ -250,13 +255,13 @@ export function renderTechTree(model: TechTreeModel): string {
           ${nodes}
         </div>
       </div>
-      ${renderDetail(focused, model)}
+      ${renderTechDetail(focused, model)}
     </div>
-    <p class="muted tech-legend">Known, researching, available, and locked. Gold outline is the prerequisite chain and everything it leads to. Press T to open or close. Drag to pan, scroll to zoom. A stolen tech is marked Stolen. A tech copied by a research treaty is marked Treaty.</p>
+    <p class="muted tech-legend">Known, researching, available, and locked. Gold outline is the prerequisite chain and everything it leads to. Press T to open or close. Drag to pan. Scroll to pan, shift-scroll to pan sideways, ctrl-scroll to zoom toward the pointer. Arrow keys pan. Double-click a technology to research it. A stolen tech is marked Stolen. A tech copied by a research treaty is marked Treaty.</p>
   </div></div>`;
 }
 
-function renderDetail(id: string | null, model: TechTreeModel): string {
+export function renderTechDetail(id: string | null, model: TechTreeModel): string {
   const tech = id ? techById(id) : undefined;
   if (!tech) {
     return `<aside class="tech-detail" data-testid="tech-detail">
@@ -334,6 +339,54 @@ function eraLabel(era: TechDef['era']): string {
 
 function laneLabel(lane: TechLane): string {
   return TECH_LANES.find((entry) => entry.id === lane)?.label ?? lane;
+}
+
+export const TREE_ZOOM_MIN = 0.22;
+export const TREE_ZOOM_MAX = 1.6;
+
+export function clampTreeZoom(zoom: number): number {
+  return Math.min(TREE_ZOOM_MAX, Math.max(TREE_ZOOM_MIN, zoom));
+}
+
+export function panTree(cam: TechTreeCam, dx: number, dy: number): TechTreeCam {
+  return { ...cam, x: cam.x + dx, y: cam.y + dy };
+}
+
+/** Zoom toward a point in viewport pixels. Factor above 1 zooms in. */
+export function zoomTreeAt(cam: TechTreeCam, factor: number, originX: number, originY: number): TechTreeCam {
+  const zoom = clampTreeZoom(cam.zoom * factor);
+  const scale = zoom / cam.zoom;
+  return {
+    zoom,
+    x: originX - (originX - cam.x) * scale,
+    y: originY - (originY - cam.y) * scale,
+  };
+}
+
+export function fitTreeCamera(viewW: number, viewH: number, contentW: number, contentH: number): TechTreeCam {
+  const pad = 24;
+  const zoom = clampTreeZoom(Math.min(1, (viewW - pad) / Math.max(1, contentW), (viewH - pad) / Math.max(1, contentH)));
+  return {
+    zoom,
+    x: (viewW - contentW * zoom) / 2,
+    y: (viewH - contentH * zoom) / 2,
+  };
+}
+
+/** Scroll pans. Shift pans sideways. Ctrl or meta zooms toward the pointer. */
+export function wheelTree(
+  cam: TechTreeCam,
+  deltaX: number,
+  deltaY: number,
+  shift: boolean,
+  zoomModifier: boolean,
+  originX: number,
+  originY: number,
+): TechTreeCam {
+  if (zoomModifier) return zoomTreeAt(cam, deltaY < 0 ? 1.08 : 0.92, originX, originY);
+  const dx = shift ? deltaY : deltaX;
+  const dy = shift ? 0 : deltaY;
+  return panTree(cam, -dx, -dy);
 }
 
 function esc(value: string): string {

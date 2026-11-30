@@ -1,19 +1,19 @@
 # Proxima
 
-Proxima is a single-player, turn-based game about six factions stranded on a tidally locked world. You play one faction. The others are played by the computer. This is version 0.4.0: a Windows desktop app, with a browser view used for development and tests.
+Proxima is a single-player, turn-based game about six factions stranded on a tidally locked world. You play one faction. The others are played by the computer. This is version 0.5.0: a Windows desktop app, with a browser view used for development and tests.
 
 ## Download the Windows app
 
-The executable is built by GitHub Actions on `windows-latest`. It is not signed. Version 0.4.0 is the number in `package.json`. The game reads that number. It is not copied into `src/config.ts`.
+The executable is built by GitHub Actions on `windows-latest`. It is not signed. Version 0.5.0 is the number in `package.json`. The game reads that number. It is not copied into `src/config.ts`.
 
 Pushes and pull requests build the app, run the tests, run the install/uninstall check, and upload the `.exe` files as workflow artifacts. They do not publish a release.
 
 1. Open the pull request or the Actions run.
 2. Open the **Windows build** workflow.
 3. Download the **proxima-windows** artifact.
-4. Unzip it. You get `Proxima-Setup-0.4.0.exe` (installer) and `Proxima-Portable-0.4.0.exe` (no install).
+4. Unzip it. You get `Proxima-Setup-0.5.0.exe` (installer) and `Proxima-Portable-0.5.0.exe` (no install).
 
-A GitHub Release is created only when a tag named `vX.Y.Z` is pushed, and only when that tag matches `package.json`. For this version the tag is `v0.4.0`. The workflow writes a new release and its notes, then attaches the executables from the build that passed the install/uninstall check. If that release already exists, the job fails and leaves it alone. Nothing is uploaded with `--clobber`. A newer setup upgrades an existing install in place and keeps saves.
+A GitHub Release is created only when a tag named `vX.Y.Z` is pushed, and only when that tag matches `package.json`. For this version the tag is `v0.5.0`. The workflow writes a new release and its notes, then attaches the executables from the build that passed the install/uninstall check. If that release already exists, the job fails and leaves it alone. Nothing is uploaded with `--clobber`. A newer setup upgrades an existing install in place and keeps saves.
 
 The older test release is still here and is not replaced by this process:
 
@@ -99,12 +99,12 @@ It starts a game, moves a unit, founds a city, starts a terraform project, ends 
 3. The map is continents and oceans. Cities are founded on hospitable land. Scorched, frozen, toxic, thin-air, and volcanic ground damages a unit each turn until it leaves, is destroyed, or you have Sealed Habitats. Geothermal Wells later add energy on rocky ground. Unexplored ground is dark; ground you have seen stays dim until a unit is near.
 4. Your colony pod is consumed to found a city. A terraformer works one tile at a time (farm, trees, mine, solar, road, or atmosphere). Atmosphere work needs that technology. One terraformer to a tile. Time depends on the project and how advanced your formers are. The credit fee is higher on harsh ground.
 5. **End Turn**. You go first. Then each rival takes a turn, in an order that changes every week. The top bar shows `Year 2460, Week 1`. One week passes per full round. There is no turn limit. Random events start on. The checkbox on the start menu can turn them off before the first week, and that choice is saved with the game.
-6. Cities gather minerals, nutrients, energy, research, and credits. Credit income starts at 1 per population plus 2. Rush-buy spends 1 credit per remaining production point, and at least 10.
+6. Cities gather minerals, nutrients, energy, research, and credits. Credit income starts at 1 per population plus 2. Rush-buy spends 1 credit per remaining production point, and at least 10. When a city finishes a unit it stops and asks what to build next. It does not repeat the last order.
 7. An attack shows the odds before you confirm. Terrain changes the defender's odds. Cities can be captured. A ship can bombard a city and cannot capture it.
 8. **Diplomacy** starts as a choice of faction. You cannot talk to one until a unit or city of yours has seen one of theirs. The ladder is war, peace, non-aggression pact, then alliance. Research and exploration treaties can be signed when you are not at war. Rivals follow the same contact rule. Game Options on the start menu edits their personalities. Back to start on that screen sits in the top-left corner.
 9. **Spies** cost credits to recruit and nothing to keep. Place one in another faction to watch that faction's map, stocks, and research. They can steal a technology, sabotage a work, or frame two other factions so those two blame each other. A sweep looks for spies in your own faction.
 10. Holding every rival city wins. A faction that still has a colony pod has not lost yet. Allied Victory, if you turn it on, lets an alliance share a win.
-11. Escape opens the pause menu: audio, the autosave switch, the update check, save, load, a tutorial slot, new game, and exit. New game and exit ask whether to save first.
+11. The top bar shows the technology being researched, with points and turns left. T opens the tech tree. Drag, scroll, or the arrow keys move around it. Ctrl-scroll zooms toward the pointer. Fit shows the whole tree. Double-click a technology to research it. A tile grid is on until you turn it off (the Grid button, or G). Escape clears a selected unit or city before it opens the pause menu. Right-click an empty tile, click the selected unit again, or press Deselect. On a city tile that also holds a unit, clicks cycle between the unit and the city. The pause menu and the start menu have Send report. That saves a zip of the log and any crash dumps on this computer and opens a GitHub issue or an email for you to send. Nothing is uploaded on its own.
 
 The buried ark core, the Waking Reactor, starts to press on open ground after a set number of weeks. Yields thin, a credit tithe comes due, and units standing on unanchored tiles take rising damage. Terraformed tiles stay anchored.
 

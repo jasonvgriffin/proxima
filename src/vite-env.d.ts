@@ -83,6 +83,9 @@ interface ProximaBridge {
   onDownloadProgress(callback: (progress: DownloadProgress) => void): () => void;
   onQuitAndApply(callback: () => void): () => void;
   onFriendlyError(callback: (message: string) => void): () => void;
+  writeLog(level: 'info' | 'error', message: string): Promise<void>;
+  prepareReport(summary: string): Promise<{ githubUrl: string; mailto: string; savedAt: string }>;
+  openReport(url: string): Promise<boolean>;
 }
 
 interface ProximaDebug {
@@ -98,6 +101,7 @@ interface ProximaDebug {
   showTransport(): void;
   showMidgame(): void;
   finishTerraform(): { x: number; y: number } | null;
+  almostFinishBuild(): boolean;
   state(): unknown;
   tilePoint(x: number, y: number): { x: number; y: number } | null;
   showUpdateBanner(): void;

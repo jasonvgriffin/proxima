@@ -193,7 +193,7 @@ jobs:
         with:
           name: proxima-windows
           path: release
-      - name: Install v0.4.0, then self-update with the helper
+      - name: Install v0.4.1, then self-update with the helper
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -235,12 +235,16 @@ jobs:
             Write-Error "Release $tag already exists. Proxima will not replace it."
             exit 1
           }
+          $changelog = ''
+          if (Test-Path CHANGELOG.md) { $changelog = Get-Content -Raw CHANGELOG.md }
           $notes = @(
             "Proxima $version"
             ''
             "Unsigned Windows installer (Proxima-Setup-$version.exe) and portable build (Proxima-Portable-$version.exe)."
             'If SmartScreen warns, see the README.'
             "This release was created from the $tag tag. Older releases, including v0.1.0-test, are left as they are."
+            ''
+            $changelog
           ) -join "`n"
           gh release create $tag --title "Proxima $version" --notes $notes (Get-ChildItem release\*.exe).FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

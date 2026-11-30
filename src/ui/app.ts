@@ -7,7 +7,9 @@ import { defaultAxes, defaultPersonalities } from '../core/factions';
 import { Game } from '../core/game';
 import { type Difficulty, type FactionId, type MapSizeId, type Proposal, type SaveEnvelope, type SocialAxis, type Unit } from '../core/types';
 import { createSaveStore, type SaveStore } from '../platform/saves';
+import { formatSnapshot } from '../platform/journal';
 import { createPlatform, type PlatformClient, type UpdateNotice } from '../platform/updates';
+import { APP_VERSION } from '../version';
 import { IntroPlayer, INTRO_SCENES } from '../render/intro';
 import { MapView } from '../render/mapview';
 import { renderSocialRecap } from './recap';
@@ -17,8 +19,10 @@ import { renderMenu as renderMenuScreen, renderIntro as renderIntroScreen, exitI
 import { renderSetup as renderSetupScreen, renderProfile as renderProfileScreen, startGame as startGameScreen, customizePanel as customizePanelScreen, factionButton as factionButtonScreen } from './screens/newGame';
 import { renderOptions as renderOptionsScreen, openPause as openPauseScreen, openAudioPanel as openAudioPanelScreen, askSaveFirst as askSaveFirstScreen } from './screens/options';
 import { mountGame as mountGameScreen, refreshGame as refreshGameScreen, showThinking as showThinkingScreen, unitIcon as unitIconScreen, inspector as inspectorScreen, tilePanel as tilePanelScreen, openTile as openTileScreen, onTile as onTileScreen, openCombat as openCombatScreen, openTerraform as openTerraformScreen, adjacentFoe as adjacentFoeScreen, openVictory as openVictoryScreen, openDefeat as openDefeatScreen, openEvent as openEventScreen } from './screens/hud';
+import { productionPrompt } from './screens/city';
+import { esc } from './text';
 import { openDiplomacy as openDiplomacyScreen, openSpies as openSpiesScreen, openSocial as openSocialScreen, openTrade as openTradeScreen, sendTrade as sendTradeScreen } from './screens/diplomacy';
-import { pickTech as pickTechScreen, openTechTree as openTechTreeScreen, applyTreeCam as applyTreeCamScreen, fitTree as fitTreeScreen, onTreeHover as onTreeHoverScreen, onTreePointerDown as onTreePointerDownScreen, onTreePointerMove as onTreePointerMoveScreen, onTreePointerUp as onTreePointerUpScreen, onTreeWheel as onTreeWheelScreen, maybePromptResearch as maybePromptResearchScreen, openDesign as openDesignScreen, paintDesignPreview as paintDesignPreviewScreen, saveDesign as saveDesignScreen } from './screens/tech';
+import { pickTech as pickTechScreen, openTechTree as openTechTreeScreen, applyTreeCam as applyTreeCamScreen, fitTree as fitTreeScreen, centerTreeOn as centerTreeOnScreen, applyTechSelection as applyTechSelectionScreen, onTreeHover as onTreeHoverScreen, onTreePointerDown as onTreePointerDownScreen, onTreePointerMove as onTreePointerMoveScreen, onTreePointerUp as onTreePointerUpScreen, onTreeWheel as onTreeWheelScreen, nudgeTree as nudgeTreeScreen, zoomTree as zoomTreeScreen, maybePromptResearch as maybePromptResearchScreen, openDesign as openDesignScreen, paintDesignPreview as paintDesignPreviewScreen, saveDesign as saveDesignScreen } from './screens/tech';
 import { openSave as openSaveScreen, openLoad as openLoadScreen, writeSlot as writeSlotScreen, readSlot as readSlotScreen, finishPending as finishPendingScreen, exitDesktop as exitDesktopScreen, envelope as envelopeScreen, runSave as runSaveScreen, showSaveError as showSaveErrorScreen, writeAutosave as writeAutosaveScreen, continueAutosave as continueAutosaveScreen } from './screens/load';
 import { debugDefeat as debugDefeatScreen, debugTrade as debugTradeScreen, debugEvent as debugEventScreen, debugTransport as debugTransportScreen, debugFinishTerraform as debugFinishTerraformScreen, debugMidgame as debugMidgameScreen, showPortraitSheet as showPortraitSheetScreen, showUnitSheet as showUnitSheetScreen, debugDiplomacy as debugDiplomacyScreen, seedDiplomacyOffer as seedDiplomacyOfferScreen, spawnRaider as spawnRaiderScreen, debugRecap as debugRecapScreen } from './debug';
 import { paintBanner as paintBannerScreen, bootUpdates as bootUpdatesScreen, persistUpdateCheck as persistUpdateCheckScreen, pollUpdates as pollUpdatesScreen, handleUpdateAction as handleUpdateActionScreen, answerUpdatePrompt as answerUpdatePromptScreen, openDownloadConsent as openDownloadConsentScreen, runDownload as runDownloadScreen, restartToApplyUpdate as restartToApplyUpdateScreen, previewUpdate as previewUpdateScreen, previewDownloadConsent as previewDownloadConsentScreen, previewUpdateReady as previewUpdateReadyScreen } from './updatesFlow';
@@ -59,7 +63,9 @@ export class App {
   treeSelected: string | null = null;
   treeNotice = '';
   treeDidFit = false;
-  treeDrag: { x: number; y: number; panX: number; panY: number; pointer: number } | null = null;
+  treeDrag: { x: number; y: number; panX: number; panY: number; pointer: number; moved: boolean; onNode: boolean } | null = null;
+  treeIgnoreClick = false;
+  reportDraft: { githubUrl: string; mailto: string; savedAt: string } | null = null;
   setup = {
     faction: 'helm' as FactionId,
     difficulty: 'normal' as Difficulty,
@@ -86,6 +92,7 @@ export class App {
     window.addEventListener('pointermove', (event) => this.onTreePointerMove(event));
     window.addEventListener('pointerup', (event) => this.onTreePointerUp(event));
     root.addEventListener('wheel', (event) => this.onTreeWheel(event), { passive: false });
+    root.addEventListener('dblclick', (event) => this.onDoubleClick(event));
     root.addEventListener('pointerdown', (event) => {
       this.audio.unlock();
       const el = event.target instanceof Element ? event.target : null;
@@ -106,6 +113,15 @@ export class App {
         showTransport: () => this.debugTransport(),
         showMidgame: () => this.debugMidgame(),
         finishTerraform: () => this.debugFinishTerraform(),
+        almostFinishBuild: () => {
+          const game = this.game;
+          if (!game) return false;
+          const city = game.citiesOf(game.state.playerFaction).find((entry) => entry.production);
+          if (!city?.production) return false;
+          city.production.progress = Math.max(0, city.production.cost - 1);
+          this.refreshGame();
+          return true;
+        },
         state: () => this.game?.serialize() ?? null,
         tilePoint: (x: number, y: number) => this.map?.clientPoint(x, y) ?? null,
         showUpdateBanner: () => this.previewUpdate(),
@@ -151,6 +167,15 @@ export class App {
     const node = (event.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
     if (!node) return;
     const action = node.dataset.action;
+    if (action === 'tech-node' && event.detail >= 2) {
+      this.treeIgnoreClick = false;
+      this.researchTechNode(node.dataset.tech ?? '');
+      return;
+    }
+    if (this.treeIgnoreClick) {
+      this.treeIgnoreClick = false;
+      if ((event.target as HTMLElement | null)?.closest?.('[data-testid="tech-tree"]')) return;
+    }
     if (await this.handleUpdateAction(action, node)) return;
     if (action === 'play-intro') {
       this.introIndex = 0;
@@ -182,6 +207,14 @@ export class App {
       this.render();
     } else if (action === 'menu-audio') this.openAudioPanel();
     else if (action === 'quit') void this.exitDesktop();
+    else if (action === 'send-report') await this.openReportChooser();
+    else if (action === 'report-github' || action === 'report-email') {
+      const url = action === 'report-github' ? this.reportDraft?.githubUrl : this.reportDraft?.mailto;
+      if (url) {
+        const opened = await this.platform.openReport(url);
+        this.toast(opened ? 'Your mail or browser can send it. Attach the report file yourself.' : 'That link was refused.');
+      }
+    }
     else if (action === 'difficulty') this.setup.difficulty = normalizeDifficulty(node.dataset.difficulty);
     else if (action === 'map-size') {
       const id = node.dataset.mapSize;
@@ -221,20 +254,30 @@ export class App {
       this.map?.toggleGrid();
       this.refreshGame();
     } else if (action === 'end-turn') await this.endTurn();
-    else if (action === 'select-unit') {
-      this.selectedUnit = Number(node.dataset.id);
-      this.selectedCity = null;
-      this.preferTile = false;
-      const unit = this.game?.unitById(this.selectedUnit);
-      if (unit) this.focusTile = { x: unit.x, y: unit.y };
-      this.refreshGame();
+    else if (action === 'deselect') {
+      this.clearSelection();
+    } else if (action === 'select-unit') {
+      const id = Number(node.dataset.id);
+      if (this.selectedUnit === id && this.selectedCity == null) this.clearSelection();
+      else {
+        this.selectedUnit = id;
+        this.selectedCity = null;
+        this.preferTile = false;
+        const unit = this.game?.unitById(this.selectedUnit);
+        if (unit) this.focusTile = { x: unit.x, y: unit.y };
+        this.refreshGame();
+      }
     } else if (action === 'select-city') {
-      this.selectedCity = Number(node.dataset.id);
-      this.selectedUnit = null;
-      this.preferTile = false;
-      const city = this.game?.state.cities.find((entry) => entry.id === this.selectedCity);
-      if (city) this.focusTile = { x: city.x, y: city.y };
-      this.refreshGame();
+      const id = Number(node.dataset.id);
+      if (this.selectedCity === id && this.selectedUnit == null) this.clearSelection();
+      else {
+        this.selectedCity = id;
+        this.selectedUnit = null;
+        this.preferTile = false;
+        const city = this.game?.state.cities.find((entry) => entry.id === this.selectedCity);
+        if (city) this.focusTile = { x: city.x, y: city.y };
+        this.refreshGame();
+      }
     } else if (action === 'show-tile') {
       const unit = this.selectedUnit != null ? this.game?.unitById(this.selectedUnit) : undefined;
       const city = this.selectedCity != null ? this.game?.state.cities.find((entry) => entry.id === this.selectedCity) : undefined;
@@ -281,14 +324,16 @@ export class App {
     else if (action === 'open-spies') this.openSpies();
     else if (action === 'open-social') this.openSocial();
     else if (action === 'open-research') this.openTechTree();
-    else if (action === 'tech-node' || action === 'tech-research' || action === 'tech-goal') this.pickTech(node.dataset.tech ?? '', action);
-    else if (action === 'tree-zoom-in') {
-      this.treeCam.zoom = Math.min(1.5, this.treeCam.zoom * 1.12);
-      this.applyTreeCam();
-    } else if (action === 'tree-zoom-out') {
-      this.treeCam.zoom = Math.max(0.22, this.treeCam.zoom / 1.12);
-      this.applyTreeCam();
-    } else if (action === 'tree-fit') this.fitTree();
+    else if (action === 'tech-node') this.selectTech(node.dataset.tech ?? '');
+    else if (action === 'tech-research' || action === 'tech-goal') this.pickTech(node.dataset.tech ?? '', action);
+    else if (action === 'tree-zoom-in') this.zoomTree(1.12);
+    else if (action === 'tree-zoom-out') this.zoomTree(1 / 1.12);
+    else if (action === 'tree-fit') this.fitTree();
+    else if (action === 'tree-pan') this.nudgeTree(Number(node.dataset.dx) || 0, Number(node.dataset.dy) || 0);
+    else if (action === 'tree-current') {
+      const id = this.game?.state.factions[this.game.state.playerFaction].researching ?? this.treeSelected;
+      this.centerTreeOn(id);
+    }
     else if (action === 'open-design') this.openDesign();
     else if (action === 'propose') this.act(() => this.game!.propose(node.dataset.target as FactionId, node.dataset.kind as Proposal | 'war'), 'click');
     else if (action === 'accept-offer') this.act(() => this.game!.acceptOffer(Number(node.dataset.id)), 'click');
@@ -310,6 +355,10 @@ export class App {
     else if (action === 'save-design') this.saveDesign();
     else if (action === 'set-production' && this.game) {
       this.act(() => this.game!.setProduction(Number(node.dataset.city), node.dataset.design ?? ''), 'click');
+      if (this.overlay.querySelector('[data-testid="production-prompt"]')) {
+        this.overlay.innerHTML = '';
+        this.openProductionPromptIfNeeded();
+      }
     } else if (action === 'rush') this.act(() => this.game!.rushBuy(Number(node.dataset.city)), 'click');
     else if (action === 'open-trade') this.openTrade(node.dataset.target as FactionId);
     else if (action === 'send-trade') this.sendTrade(node.dataset.target as FactionId);
@@ -408,7 +457,8 @@ export class App {
         });
         await this.runSave(() => this.writeAutosave(), 'Autosave failed. Your game is still running.');
       }
-      this.maybePromptResearch(researchBefore);
+      this.flushJournal();
+      if (!this.overlay.querySelector('[data-testid="production-prompt"]')) this.maybePromptResearch(researchBefore);
     } finally {
       this.thinking = false;
       this.showThinking(false);
@@ -431,14 +481,63 @@ export class App {
       if (this.screen === 'game') {
         if (this.game?.state.winner || this.game?.state.playerDefeated) return;
         if (this.game?.state.events.prompt && this.overlay.querySelector('[data-testid="event-popup"]')) return;
+        if (this.overlay.querySelector('[data-testid="production-prompt"]')) return;
         if (this.overlay.innerHTML) this.closeOverlay();
+        else if (this.hasSelection()) this.clearSelection();
         else this.openPause();
       } else if (this.overlay.querySelector('[data-testid="audio-panel"]')) this.closeOverlay();
       return;
     }
+    if (this.overlay.querySelector('[data-testid="tech-tree"]') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const tag = event.target instanceof HTMLElement ? event.target.tagName : '';
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        const step = event.shiftKey ? 320 : 140;
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          this.nudgeTree(0, step);
+          return;
+        }
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          this.nudgeTree(0, -step);
+          return;
+        }
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          this.nudgeTree(step, 0);
+          return;
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          this.nudgeTree(-step, 0);
+          return;
+        }
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault();
+          this.zoomTree(1.12);
+          return;
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          this.zoomTree(1 / 1.12);
+          return;
+        }
+        if (event.key === '0' || event.key === 'Home') {
+          event.preventDefault();
+          this.fitTree();
+          return;
+        }
+      }
+    }
     const tag = event.target instanceof HTMLElement ? event.target.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (this.screen !== 'game' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() === 'g' && !this.overlay.innerHTML) {
+      event.preventDefault();
+      this.map?.toggleGrid();
+      this.refreshGame();
+      return;
+    }
     if (event.key.toLowerCase() === 't') {
       event.preventDefault();
       if (this.overlay.querySelector('[data-testid="tech-tree"]')) this.closeOverlay();
@@ -482,6 +581,7 @@ export class App {
     if (this.overlay.querySelector('[data-testid="tech-tree"]')) this.treeNotice = '';
     this.overlay.innerHTML = '';
     this.treeDrag = null;
+    if (this.screen === 'game') this.openProductionPromptIfNeeded();
   }
 
   toast(message: string) {
@@ -511,7 +611,9 @@ export class App {
     return renderProfileScreen.call(this);
   }
   startGame() {
-    return startGameScreen.call(this);
+    const started = startGameScreen.call(this);
+    this.flushJournal();
+    return started;
   }
   customizePanel() {
     return customizePanelScreen.call(this);
@@ -603,6 +705,114 @@ export class App {
   }
   fitTree() {
     return fitTreeScreen.call(this);
+  }
+  centerTreeOn(id: string | null) {
+    return centerTreeOnScreen.call(this, id);
+  }
+  applyTechSelection() {
+    return applyTechSelectionScreen.call(this);
+  }
+  nudgeTree(dx: number, dy: number) {
+    return nudgeTreeScreen.call(this, dx, dy);
+  }
+  zoomTree(factor: number) {
+    return zoomTreeScreen.call(this, factor);
+  }
+  selectTech(id: string) {
+    if (!id) return;
+    this.treeSelected = id;
+    this.applyTechSelection();
+  }
+  onDoubleClick(event: MouseEvent) {
+    if (this.treeIgnoreClick) return;
+    const node = (event.target as HTMLElement | null)?.closest?.('[data-action="tech-node"]') as HTMLElement | null;
+    if (!node?.dataset.tech) return;
+    this.researchTechNode(node.dataset.tech);
+  }
+
+  researchTechNode(id: string) {
+    if (!id || !this.game) return;
+    const faction = this.game.state.factions[this.game.state.playerFaction];
+    if (faction.techs.includes(id)) {
+      this.toast('Already known.');
+      this.treeSelected = id;
+      this.applyTechSelection();
+      return;
+    }
+    this.pickTech(id, 'tech-research');
+    this.openTechTree();
+  }
+
+  hasSelection(): boolean {
+    const game = this.game;
+    if (!game) return false;
+    if (this.preferTile && this.focusTile) return true;
+    if (this.selectedUnit != null && game.unitById(this.selectedUnit)) return true;
+    if (this.selectedCity != null && game.state.cities.some((city) => city.id === this.selectedCity)) return true;
+    return false;
+  }
+
+  clearSelection() {
+    this.selectedUnit = null;
+    this.selectedCity = null;
+    this.preferTile = false;
+    if (this.screen === 'game') this.refreshGame();
+  }
+
+  openProductionPromptIfNeeded(): boolean {
+    if (!this.game || this.screen !== 'game' || this.overlay.innerHTML) return false;
+    const city = this.game.citiesOf(this.game.state.playerFaction).find((entry) => entry.needsOrder);
+    if (!city) return false;
+    this.overlay.innerHTML = productionPrompt(this.game, city);
+    this.paintMarks(this.overlay);
+    return true;
+  }
+
+  async openReportChooser() {
+    this.flushJournal();
+    const summary = this.game
+      ? formatSnapshot({
+          version: APP_VERSION,
+          seed: this.game.state.seed,
+          round: this.game.state.round,
+          player: this.game.state.playerFaction,
+          research: this.game.state.factions[this.game.state.playerFaction].researching,
+          points: this.game.state.factions[this.game.state.playerFaction].researchPoints,
+          cities: this.game.citiesOf(this.game.state.playerFaction).length,
+          units: this.game.unitsOf(this.game.state.playerFaction).length,
+        })
+      : `Proxima ${APP_VERSION} (no game in progress)`;
+    const draft = await this.platform.prepareReport(summary);
+    this.reportDraft = draft;
+    this.overlay.innerHTML = `<div class="modal-back" data-testid="report-dialog"><div class="modal narrow">
+      <p class="eyebrow">Report</p>
+      <h2>Send a report</h2>
+      <p>The report is a file on this computer. Nothing is uploaded until you attach it in the window that opens.</p>
+      <p data-testid="report-path">${esc(draft.savedAt)}</p>
+      <div class="stack">
+        <button class="btn primary" data-action="report-github" data-testid="report-github">Open a GitHub issue</button>
+        <button class="btn" data-action="report-email" data-testid="report-email">Email the report</button>
+        <button class="btn" data-action="close" data-testid="report-close">Close</button>
+      </div>
+    </div></div>`;
+  }
+
+  flushJournal() {
+    const game = this.game;
+    if (!game) return;
+    const faction = game.state.factions[game.state.playerFaction];
+    const line = formatSnapshot({
+      version: APP_VERSION,
+      seed: game.state.seed,
+      round: game.state.round,
+      player: game.state.playerFaction,
+      research: faction.researching,
+      points: faction.researchPoints,
+      cities: game.citiesOf(game.state.playerFaction).length,
+      units: game.unitsOf(game.state.playerFaction).length,
+    });
+    void this.platform.writeLog('info', line);
+    for (const decision of game.drainDecisions()) void this.platform.writeLog('info', decision);
   }
   onTreeHover(event: Event) {
     return onTreeHoverScreen.call(this, event);

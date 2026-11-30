@@ -132,9 +132,9 @@ export function drawUnitSprite(
   }
   ctx.save();
   ctx.scale(size / 32, size / 32);
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.fillStyle = 'rgba(20, 8, 4, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(0, 12, kind === 'transport' ? 14 : 10, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 13, kind === 'transport' ? 15 : 11, 3.6, 0, 0, Math.PI * 2);
   ctx.fill();
   if (kind === 'colony') drawColony(ctx, ink, phase);
   else if (kind === 'terraformer') drawTerraformer(ctx, ink, phase, !!spec.working);
@@ -143,6 +143,7 @@ export function drawUnitSprite(
   else if (kind === 'naval') drawNaval(ctx, ink, phase);
   else if (kind === 'transport') drawTransport(ctx, ink, phase);
   else drawInfantry(ctx, ink, phase);
+  drawPennant(ctx, ink);
   ctx.restore();
 
   if (spec.maxHp != null && spec.maxHp > 0) {
@@ -182,6 +183,22 @@ function drawStack(ctx: CanvasRenderingContext2D, size: number, count: number) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(count), bx, by + 0.5);
+}
+
+/** Faction-color tabard. An original marker so a unit reads on ochre ground. */
+function drawPennant(ctx: CanvasRenderingContext2D, ink: Ink) {
+  ctx.beginPath();
+  ctx.moveTo(-11, -15);
+  ctx.lineTo(-6, -15);
+  ctx.lineTo(-6, -6);
+  ctx.lineTo(-8.5, -8.5);
+  ctx.lineTo(-11, -6);
+  ctx.closePath();
+  ctx.fillStyle = ink.trim;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#140c08';
+  ctx.stroke();
 }
 
 function band(ctx: CanvasRenderingContext2D, ink: Ink, y: number, h: number) {

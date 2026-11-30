@@ -95,13 +95,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     backstory:
       'Major Calder Venn\'s pod blew its own separation bolts on a protocol that read an uncommanded fall as an attack and did not stop to ask whether the attack was a planet. Ironclad woke armed, still ranked, and with nobody left above Venn to take a report. He writes the reports anyway and files them in a crate. The other wrecks are already marked on a map that carries no allied signs.\n\nHe has decided the first faction to reach those wrecks will own whatever is still sealed inside them: seed, weapons, the order, the calls. Ironclad is the most aggressive faction on the world, and the protocol that woke them has not been stood down.',
     playsLike:
-      'The faction that reaches the next wreck first. Free starting tech is Basic weapons, the step that opens coil guns and fortification. Venn is very aggressive, expansionist, and bold. He goes it alone and specializes in the Ironclad branch. Machine faith, dominance, extraction, and warlord are the matches, and they favor minerals and attack.',
+      'The faction that reaches the next wreck first. Free starting tech is Basic weapons, the step that opens coil guns and fortification. Venn is very aggressive, expansionist, and bold. He goes it alone and specializes in the Ironclad branch. Machine faith, dominance, and warlord are the matches. The economy is barter, so the only yield bonus is minerals from machine faith.',
     visual: 'Armored and tactical, with red accents.',
     freeTech: 'weapons',
     freeTechName: 'Basic weapons',
     colors: { main: '#e15a4c', deep: '#8a3030', ink: '#241416' },
     cityNames: ['Redoubt', 'Protocol', 'Last Watch', 'Iron Mile', 'No Report', 'Cinder Fort', 'Hard Line'],
-    matches: ['machine-faith', 'dominance', 'extraction', 'warlord'],
+    matches: ['machine-faith', 'dominance', 'warlord'],
     personality: {
       aggression: 'very-aggressive',
       expansion: 'expansionist',
