@@ -43,6 +43,8 @@ describe('in-place upgrade', () => {
     expect(script).toContain('WOW6432Node');
     expect(script).toContain('UninstallString directory');
     expect(script).toContain('Programs\\proxima');
+    expect(script).toContain('Get-LongTemp');
+    expect(script).toContain('%~fI');
     expect(script).toContain('Get-FileHash');
     expect(script).toContain('Test-VersionNewer');
     expect(workflow).toContain('0.4.1-ci.');

@@ -258,9 +258,19 @@ Set-Content -LiteralPath (Join-Path $saveDir 'slot-1.json.bak') -Value '{"marker
 New-Item -Force -Path 'HKCU:\Software\Proxima' | Out-Null
 New-ItemProperty -Path 'HKCU:\Software\Proxima' -Name UpgradeMarker -Value 'keep' -PropertyType String -Force | Out-Null
 
-$updates = Join-Path $env:TEMP 'Proxima\updates'
-if (Test-Path -LiteralPath (Join-Path $env:TEMP 'Proxima')) {
-  Remove-Item -LiteralPath (Join-Path $env:TEMP 'Proxima') -Recurse -Force
+# GitHub runners set TEMP to an 8.3 path (C:\Users\RUNNER~1\...). powershell -File
+# cannot open that path when short names are disabled. %~fI is the long path.
+function Get-LongTemp {
+  $expanded = & cmd.exe /d /c 'for %I in ("%TEMP%") do @echo %~fI'
+  $line = @($expanded | Where-Object { $_ -and $_.Trim() }) | Select-Object -Last 1
+  if ($line) { return $line.Trim() }
+  return $env:TEMP
+}
+$tempRoot = Get-LongTemp
+Write-Host "TEMP long path: $tempRoot"
+$updates = Join-Path $tempRoot 'Proxima\updates'
+if (Test-Path -LiteralPath (Join-Path $tempRoot 'Proxima')) {
+  Remove-Item -LiteralPath (Join-Path $tempRoot 'Proxima') -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $updates | Out-Null
 $staged = Join-Path $updates $newSetup.Name

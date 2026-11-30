@@ -384,6 +384,29 @@ function launchScriptPath(helperPath) {
   return path.join(path.dirname(helperPath), 'apply-update-launch.ps1');
 }
 
+/** Drop the \\?\ prefix GetFinalPathNameByHandle adds. PowerShell -File does not open that form. */
+function stripDevicePath(filePath) {
+  if (filePath.startsWith('\\\\?\\UNC\\')) return `\\\\${filePath.slice(8)}`;
+  if (filePath.startsWith('\\\\?\\')) return filePath.slice(4);
+  return filePath;
+}
+
+/**
+ * Windows CI sets TEMP to an 8.3 path such as C:\\Users\\RUNNER~1\\AppData\\Local\\Temp.
+ * powershell.exe -File refuses that path when 8.3 names are disabled. The long path is the same folder.
+ */
+function windowsLongPath(filePath) {
+  if (process.platform !== 'win32') return filePath;
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(stripDevicePath(fs.realpathSync.native(dir)), base);
+  } catch {
+    return filePath;
+  }
+}
+
 function powershellPath() {
   const root = process.env.SystemRoot || process.env.SYSTEMROOT;
   if (!root) return 'powershell.exe';
@@ -438,11 +461,12 @@ function spawnHelper(scriptPath, spawnImpl = spawnSync) {
   if (typeof scriptPath !== 'string' || /["']/.test(scriptPath)) {
     throw new Error('Helper path cannot contain a quote.');
   }
-  const logPath = updateLogPath(scriptPath);
-  const launchPath = launchScriptPath(scriptPath);
+  const resolvedScript = windowsLongPath(scriptPath);
+  const logPath = updateLogPath(resolvedScript);
+  const launchPath = launchScriptPath(resolvedScript);
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
-  fs.writeFileSync(launchPath, `\uFEFF${buildLaunchScript(scriptPath, logPath)}`, 'utf8');
-  appendUpdateLog(logPath, `node launching helper for ${scriptPath}`);
+  fs.writeFileSync(launchPath, `\uFEFF${buildLaunchScript(resolvedScript, logPath)}`, 'utf8');
+  appendUpdateLog(logPath, `node launching helper for ${resolvedScript}`);
   let result;
   try {
     result = spawnImpl(powershellPath(), [
@@ -495,6 +519,8 @@ module.exports = {
   writeHelper,
   updateLogPath,
   launchScriptPath,
+  stripDevicePath,
+  windowsLongPath,
   buildLaunchScript,
   helperCommand,
   spawnHelper,

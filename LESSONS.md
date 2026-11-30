@@ -9,6 +9,7 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - 2026-11-30: Human cities repeated a finished unit because the economy loop kept the same design. Stop after one completion and ask for the next order.
 - 2026-11-30: A 60-game difficulty cell is too noisy for a 5–17 win gate. Judge faction balance on the 240-game overall rate (10–25%). Easy Clio at 4/60 on two seeds was one win under that cell floor while Clio's overall rate stayed inside the band.
 - 2026-11-30: Electron's crashReporter still requires a submitURL when uploads are off. Point it at the GitHub issues URL, leave uploadToServer false, and let the player send a local zip.
+- 2026-11-30: The Windows upgrade job's TEMP is an 8.3 path (`C:\\Users\\RUNNER~1\\...`). powershell.exe -File says that file does not exist when short names are disabled. Resolve TEMP with `%~fI` and pass the long path to -File.
 
 ## General lessons (from Eve's shared app-build-lessons skill; Eve keeps this section in sync)
 
