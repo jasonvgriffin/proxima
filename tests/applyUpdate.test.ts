@@ -129,7 +129,7 @@ describe('apply-update helper', () => {
     expect(launchText).toContain('Win32_Process');
     expect(launchText).toContain('Invoke-CimMethod');
     expect(launchText).toContain('-WindowStyle Hidden');
-    expect(launchText).toContain(file);
+    expect(launchText).toContain(windowsLongPath(file));
     expect(launchText).not.toContain('delete-app-data');
     expect(existsSync(calls[0].args.at(-1) as string)).toBe(false);
     const log = readFileSync(updateLogPath(file), 'utf8');
