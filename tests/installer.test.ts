@@ -44,6 +44,7 @@ describe('in-place upgrade', () => {
     expect(script).toContain('UninstallString directory');
     expect(script).toContain('Programs\\proxima');
     expect(script).toContain('Get-LongTemp');
+    expect(script).toContain('startup temp sweep');
     expect(script).toContain('%~fI');
     expect(script).toContain('Get-FileHash');
     expect(script).toContain('Test-VersionNewer');

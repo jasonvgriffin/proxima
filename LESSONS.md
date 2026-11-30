@@ -10,6 +10,7 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - 2026-11-30: A 60-game difficulty cell is too noisy for a 5–17 win gate. Judge faction balance on the 240-game overall rate (10–25%). Easy Clio at 4/60 on two seeds was one win under that cell floor while Clio's overall rate stayed inside the band.
 - 2026-11-30: Electron's crashReporter still requires a submitURL when uploads are off. Point it at the GitHub issues URL, leave uploadToServer false, and let the player send a local zip.
 - 2026-11-30: The Windows upgrade job's TEMP is an 8.3 path (`C:\\Users\\RUNNER~1\\...`). powershell.exe -File says that file does not exist when short names are disabled. Resolve TEMP with `%~fI` and pass the long path to -File.
+- 2026-11-30: Proxima 0.4.1 deletes `%TEMP%\\Proxima` on startup when no update is pending. The upgrade test must stage the new installer after that sweep, or the helper script is gone before PowerShell starts.
 
 ## General lessons (from Eve's shared app-build-lessons skill; Eve keeps this section in sync)
 

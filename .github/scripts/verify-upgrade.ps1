@@ -269,23 +269,9 @@ function Get-LongTemp {
 $tempRoot = Get-LongTemp
 Write-Host "TEMP long path: $tempRoot"
 $updates = Join-Path $tempRoot 'Proxima\updates'
-if (Test-Path -LiteralPath (Join-Path $tempRoot 'Proxima')) {
-  Remove-Item -LiteralPath (Join-Path $tempRoot 'Proxima') -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $updates | Out-Null
-$staged = Join-Path $updates $newSetup.Name
-Copy-Item -LiteralPath $newSetup.FullName -Destination $staged
-$helper = Join-Path $updates 'apply-update.ps1'
 $errorFile = Join-Path $appData 'update-error.json'
 $pendingFile = Join-Path $appData 'pending-update.json'
 if (Test-Path -LiteralPath $errorFile) { Remove-Item -LiteralPath $errorFile -Force }
-@{
-  confirmed = $true
-  applyOnQuit = $true
-  version = $expectedVersion
-  file = $staged
-  mode = 'installed'
-} | ConvertTo-Json | Set-Content -LiteralPath $pendingFile -Encoding utf8
 
 Write-Host "Starting installed $PreviousRelease so the helper must wait for that process to exit"
 $running = Start-Process -FilePath $exePath -PassThru
@@ -297,6 +283,24 @@ while ((Get-Date) -lt $startDeadline) {
 }
 if (-not $seen) { throw "Published $PreviousRelease did not stay running (pid $($running.Id))" }
 Write-Host "Published build is running as pid $($running.Id)"
+# 0.4.1 deletes %TEMP%\Proxima on startup when no confirmed update is pending.
+# Stage the installer only after that sweep, or the helper script is gone before it runs.
+Write-Host "Waiting for the startup temp sweep"
+Start-Sleep -Seconds 8
+if (Test-Path -LiteralPath (Join-Path $tempRoot 'Proxima')) {
+  Remove-Item -LiteralPath (Join-Path $tempRoot 'Proxima') -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $updates | Out-Null
+$staged = Join-Path $updates $newSetup.Name
+Copy-Item -LiteralPath $newSetup.FullName -Destination $staged
+$helper = Join-Path $updates 'apply-update.ps1'
+@{
+  confirmed = $true
+  applyOnQuit = $true
+  version = $expectedVersion
+  file = $staged
+  mode = 'installed'
+} | ConvertTo-Json | Set-Content -LiteralPath $pendingFile -Encoding utf8
 
 $applyScript = Join-Path $PSScriptRoot '..\..\scripts\apply-update.cjs'
 Write-Host "Spawning apply-update helper for $($newSetup.Name)"
