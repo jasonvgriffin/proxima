@@ -28,12 +28,21 @@ test('opens the tech tree from the top bar without a selected unit', async ({ pa
   await page.screenshot({ path: path.join(shotDir, 'tech-tree.png') });
   await page.screenshot({ path: '/opt/cursor/artifacts/tech-tree-after.png' });
 
+  const beforePan = await page.getByTestId('tech-canvas').evaluate((el) => getComputedStyle(el).transform);
+  await page.getByTestId('tree-pan-down').click();
+  await page.getByTestId('tree-pan-right').click();
+  const afterPan = await page.getByTestId('tech-canvas').evaluate((el) => getComputedStyle(el).transform);
+  expect(afterPan).not.toBe(beforePan);
+  await page.getByTestId('tree-fit').click();
+
   await page.getByTestId('tech-node-coil-weapons').click();
-  await expect(page.getByTestId('tech-path')).toContainText('Basic Weapons');
-  await expect(page.getByTestId('tech-path')).toContainText('Coil Weapons');
   await expect(page.getByTestId('tech-node-weapons')).toHaveClass(/is-chain/);
   await expect(page.getByTestId('tech-node-plasma-lance')).toHaveClass(/is-chain/);
   await expect(page.getByTestId('tech-detail')).toContainText('Plasma Lance');
+  await page.getByTestId('tech-node-coil-weapons').dblclick();
+  await expect(page.getByTestId('tech-path')).toContainText('Basic Weapons');
+  await expect(page.getByTestId('tech-path')).toContainText('Coil Weapons');
+  await expect(page.getByTestId('tech-node-weapons')).toHaveAttribute('data-state', 'researching');
   await page.screenshot({ path: '/opt/cursor/artifacts/tech-tree-chain.png' });
 
   await page.getByTestId('tech-tree-close').click();

@@ -180,7 +180,7 @@ body:has(.intro) {
   height: 100%;
   display: grid;
   grid-template-columns: 250px 1fr 320px;
-  grid-template-rows: 64px minmax(0, 1fr) 148px;
+  grid-template-rows: 76px minmax(0, 1fr) 148px;
 }
 .topbar, .side, .log {
   background: var(--panel-solid);
@@ -204,6 +204,17 @@ body:has(.intro) {
 }
 .chip b { display: block; font-size: 14px; }
 .chip span { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.research-chip span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.research-chip b { font-size: 13px; }
 #map-wrap { position: relative; min-width: 0; min-height: 0; }
 .ai-thinking {
   position: absolute;
@@ -548,10 +559,11 @@ button.chip:hover { border-color: var(--gold); }
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
 }
 .tech-tree-head h2 { font-size: 28px; }
 .tech-tree-status { flex: 1; color: var(--muted); }
-.tech-tree-tools { display: flex; gap: 6px; }
+.tech-tree-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .tech-notice {
   border: 1px solid var(--gold);
   background: rgba(224, 177, 92, 0.12);

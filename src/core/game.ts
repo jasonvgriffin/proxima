@@ -123,8 +123,12 @@ export class Game {
   revision = 0;
   private rng: Rng;
 
+  /** Recent choices for the desktop log. Not part of the save. */
+  decisions: string[] = [];
+
   constructor(state: GameState) {
     this.state = state;
+    ensureCityOrders(state);
     for (const faction of Object.values(state.factions)) ensureFactionResearch(faction, { fillMissing: true });
     this.rng = makeRng(state.seed || 1);
     this.rng.setState(state.rngState || 1);
@@ -474,6 +478,8 @@ export class Game {
       starveTurns: 0,
       defenseHp: CONFIG.city.militiaHp,
       production: null,
+      buildBank: 0,
+      needsOrder: false,
     });
     this.removeUnit(unit);
     this.reveal(unit.factionId, unit.x, unit.y, CONFIG.map.cityVision);
@@ -659,7 +665,14 @@ export class Game {
     if (!design || !this.designAllowed(this.state.factions[city.factionId].techs, design)) {
       return fail('That design is not available.');
     }
-    city.production = { designId: design.id, progress: 0, cost: design.cost };
+    const bank = Math.max(0, city.buildBank || 0);
+    const progress = Math.min(bank, Math.max(0, design.cost - 1));
+    city.production = { designId: design.id, progress, cost: design.cost };
+    city.buildBank = bank - progress;
+    city.needsOrder = false;
+    if (!this.state.factions[city.factionId].isHuman) {
+      this.noteDecision(`${city.factionId} orders ${design.name} at ${city.name}.`);
+    }
     this.commit();
     return { ok: true, message: `${city.name} will build ${design.name}.` };
   }
@@ -682,6 +695,7 @@ export class Game {
     faction.nutrients -= cost.nutrients;
     faction.energy -= cost.energy;
     city.production = null;
+    city.needsOrder = true;
     this.spawn(city.factionId, design, city.x, city.y, true);
     this.say(
       `${city.name} rush-buys ${design.name} for ${cost.credits} credits, ${cost.minerals} minerals, ${cost.nutrients} nutrients, and ${cost.energy} energy.`,
@@ -703,6 +717,7 @@ export class Game {
       faction.researchQueue = [];
     }
     faction.researching = techId;
+    if (!faction.isHuman) this.noteDecision(`${faction.id} researches ${tech.name}.`);
     this.finishResearchGrants(faction.id);
     this.commit();
     return { ok: true, message: `Researching ${tech.name}.` };
@@ -721,6 +736,7 @@ export class Game {
     faction.researchQueue = path;
     const next = nextQueuedResearch(path, faction.techs);
     if (next) faction.researching = next;
+    if (!faction.isHuman) this.noteDecision(`${faction.id} sets a research goal of ${tech.name}.`);
     this.finishResearchGrants(faction.id);
     this.commit();
     const names = path.map((id) => techById(id)?.name ?? id).join(', ');
@@ -1142,6 +1158,7 @@ export class Game {
 
   /** Replace the board with orders computed elsewhere, and keep the saved rng in step. */
   adoptSnapshot(state: GameState): void {
+    ensureCityOrders(state);
     this.state = state;
     this.rng = makeRng(state.seed || 1);
     this.rng.setState(state.rngState || 1);
@@ -1185,6 +1202,9 @@ export class Game {
     if (this.state.playerDefeated) return { ok: false, message: 'Your faction is defeated.' };
     if (this.state.events.prompt) return { ok: false, message: 'Choose a response to the event first.' };
     if (this.state.whoseTurn !== this.state.playerFaction) return { ok: false, message: 'Not your turn.' };
+    if (this.citiesOf(this.state.playerFaction).some((city) => city.needsOrder)) {
+      return { ok: false, message: 'Choose what a city builds next.' };
+    }
     this.finishFactionTurn(this.state.playerFaction);
     this.state.playerTurnsCompleted += 1;
     const autosave = shouldAutosave(this.state.playerTurnsCompleted, this.state.autosaveEnabled);
@@ -1374,12 +1394,14 @@ export class Game {
           const port = design.domain === 'sea' ? this.nearestOpenSea(city.x, city.y, 8) : null;
           if (design.domain === 'sea' && !port) break;
           this.spawn(factionId, design, port?.x ?? city.x, port?.y ?? city.y, false);
-          this.say(`${city.name} completes ${design.name}.`, factionId);
           if (faction.isHuman) {
-            city.production.progress = leftover;
-            city.production.cost = design.cost;
-            continue;
+            city.buildBank = Math.max(0, city.buildBank || 0) + Math.max(0, leftover);
+            city.production = null;
+            city.needsOrder = true;
+            this.say(`${city.name} completes ${design.name}. Choose the next build.`, factionId);
+            break;
           }
+          this.say(`${city.name} completes ${design.name}.`, factionId);
           const nextId = chooseDesign(this, factionId);
           const next = nextId ? this.findDesign(factionId, nextId) : undefined;
           if (!next) {
@@ -1388,6 +1410,7 @@ export class Game {
             break;
           }
           city.production = { designId: next.id, progress: Math.max(0, leftover), cost: next.cost };
+          this.noteDecision(`${factionId} orders ${next.name} at ${city.name}.`);
         }
       } else {
         faction.minerals += report.yields.minerals;
@@ -2169,6 +2192,16 @@ export class Game {
     this.say(`${city.name} is shaken by a seismic shift.`, factionId);
   }
 
+  noteDecision(line: string) {
+    this.decisions.push(line);
+    if (this.decisions.length > 80) this.decisions.shift();
+  }
+
+  drainDecisions(): string[] {
+    const lines = this.decisions.splice(0, this.decisions.length);
+    return lines;
+  }
+
   private say(text: string, factionId?: FactionId) {
     this.state.log.push({ round: this.state.round, text, factionId });
     if (this.state.log.length > CONFIG.logLimit) {
@@ -2182,6 +2215,13 @@ export class Game {
   }
 }
 
+
+function ensureCityOrders(state: GameState) {
+  for (const city of state.cities) {
+    if (typeof city.buildBank !== 'number' || !Number.isFinite(city.buildBank)) city.buildBank = 0;
+    if (typeof city.needsOrder !== 'boolean') city.needsOrder = false;
+  }
+}
 
 function fail(message: string): ActionResult {
   return { ok: false, message };

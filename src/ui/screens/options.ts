@@ -31,6 +31,7 @@ export function openPause(this: App) {
       <p class="eyebrow">Paused</p>
       <h2>Proxima</h2>
       <p class="muted">Version ${esc(APP_VERSION)}</p>
+      <button class="btn" data-action="send-report" data-testid="send-report">Send report</button>
       <p data-testid="pause-difficulty">Difficulty: ${esc(difficultyLabel(this.game?.state.setup.difficulty))}. ${esc(difficultyProfile(this.game?.state.setup.difficulty).blurb)}</p>
       <h3>Audio</h3>
       ${renderAudioSettings(this.audio)}

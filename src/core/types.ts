@@ -225,6 +225,10 @@ export interface City {
   starveTurns: number;
   defenseHp: number;
   production: { designId: string; progress: number; cost: number } | null;
+  /** Minerals left over from the last completed unit. The next order starts with them. */
+  buildBank: number;
+  /** A human city finished a unit and is waiting for a new order. */
+  needsOrder: boolean;
 }
 
 export type TechOrigin = 'start' | 'research' | 'espionage' | 'treaty';

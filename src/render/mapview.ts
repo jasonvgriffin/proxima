@@ -21,7 +21,7 @@ interface ChunkSlot {
 export class MapView {
   camera = { x: 0, y: 0, zoom: 1.25 };
   hover: { x: number; y: number } | null = null;
-  showGrid = false;
+  showGrid = true;
   private raf = 0;
   private anim = 0;
   private dragging = false;
@@ -42,7 +42,7 @@ export class MapView {
     private canvas: HTMLCanvasElement,
     private getGame: () => Game,
     private getSelection: () => { unitId: number | null; cityId: number | null; reach: Set<string> },
-    private onTile: (x: number, y: number, mods: { shift: boolean; alt: boolean }) => void,
+    private onTile: (x: number, y: number, mods: { shift: boolean; alt: boolean; button?: number }) => void,
     private onHover: (label: string) => void,
   ) {
     canvas.addEventListener('pointerdown', this.down);
@@ -50,6 +50,7 @@ export class MapView {
     canvas.addEventListener('pointerup', this.up);
     canvas.addEventListener('pointerleave', this.up);
     canvas.addEventListener('wheel', this.wheel, { passive: false });
+    canvas.addEventListener('contextmenu', this.menu);
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -60,6 +61,7 @@ export class MapView {
     this.canvas.removeEventListener('pointerup', this.up);
     this.canvas.removeEventListener('pointerleave', this.up);
     this.canvas.removeEventListener('wheel', this.wheel);
+    this.canvas.removeEventListener('contextmenu', this.menu);
   }
 
   toggleGrid() {
@@ -96,7 +98,14 @@ export class MapView {
     this.raf = requestAnimationFrame(this.frame);
   };
 
+  private menu = (event: MouseEvent) => {
+    event.preventDefault();
+    const tile = this.tileAt(event.clientX, event.clientY);
+    if (tile) this.onTile(tile.x, tile.y, { shift: event.shiftKey, alt: event.altKey, button: 2 });
+  };
+
   private down = (event: PointerEvent) => {
+    if (event.button !== 0) return;
     this.dragging = true;
     this.dragMoved = false;
     this.last = { x: event.clientX, y: event.clientY };
@@ -121,9 +130,14 @@ export class MapView {
   };
 
   private up = (event: PointerEvent) => {
+    if (event.button !== 0) {
+      this.dragging = false;
+      this.dragMoved = false;
+      return;
+    }
     if (event.type === 'pointerup' && !this.dragMoved) {
       const tile = this.tileAt(event.clientX, event.clientY);
-      if (tile) this.onTile(tile.x, tile.y, { shift: event.shiftKey, alt: event.altKey });
+      if (tile) this.onTile(tile.x, tile.y, { shift: event.shiftKey, alt: event.altKey, button: 0 });
     }
     this.dragging = false;
     this.dragMoved = false;
@@ -556,8 +570,8 @@ export class MapView {
 
   private drawGrid(ctx: CanvasRenderingContext2D, game: Game, view: { x0: number; y0: number; x1: number; y1: number }) {
     const s = this.tile;
-    ctx.strokeStyle = 'rgba(232, 236, 244, 0.16)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(42, 18, 10, 0.72)';
+    ctx.lineWidth = 1.25;
     for (let x = view.x0; x <= view.x1; x++) {
       ctx.beginPath();
       ctx.moveTo(x * s + 0.5, view.y0 * s);

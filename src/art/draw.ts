@@ -420,24 +420,28 @@ export function drawEmblem(ctx: CanvasRenderingContext2D, faction: FactionId, x:
   ctx.restore();
 }
 
+/**
+ * Original Planet palette: ochre and rust land, burgundy water, yellow-green growth.
+ * Drawn here. Not sampled from another game's textures.
+ */
 export const TERRAIN_PAINT: Record<string, [string, string]> = {
-  grass: ['#3f6b45', '#2a4a30'],
-  forest: ['#234a33', '#163424'],
-  rocky: ['#6e6558', '#4c463f'],
-  highlands: ['#5d6b4c', '#3c4a34'],
-  ridge: ['#7c7468', '#534e46'],
-  canyon: ['#8a5a3a', '#5a3824'],
-  coast: ['#7d9174', '#c6b48a'],
-  toxic: ['#5d6a30', '#3a421f'],
-  'alien-growth': ['#3d6a58', '#214438'],
-  scorched: ['#b86134', '#7a3c22'],
-  dunes: ['#c48b48', '#8d5e30'],
-  lava: ['#c23b2a', '#5c1a14'],
-  'thin-air': ['#c6a27a', '#8d7356'],
-  'frozen-plain': ['#c5d2df', '#7f95aa'],
-  'ice-ridge': ['#e4eef6', '#8eabbf'],
-  mountain: ['#9aa4ae', '#5d666e'],
-  'hot-sea': ['#c85a38', '#8a2e28'],
-  'temperate-sea': ['#2f7188', '#173f52'],
-  'frozen-sea': ['#6d8da6', '#3c5a72'],
+  grass: ['#c4844a', '#8a552c'],
+  forest: ['#8a6238', '#5c3e24'],
+  rocky: ['#a85b3c', '#6e3824'],
+  highlands: ['#d4925c', '#8d5a34'],
+  ridge: ['#e0a56a', '#8a5c38'],
+  canyon: ['#8a3424', '#4c1c14'],
+  coast: ['#c9a06a', '#7a6040'],
+  toxic: ['#8a7a32', '#4e4418'],
+  'alien-growth': ['#6a8a28', '#2c4a16'],
+  scorched: ['#c45a30', '#7a3018'],
+  dunes: ['#e2b06a', '#a07038'],
+  lava: ['#d43820', '#4a100c'],
+  'thin-air': ['#e6c8a0', '#b09070'],
+  'frozen-plain': ['#d5c8b8', '#8a98a4'],
+  'ice-ridge': ['#f2ece4', '#9aa8b4'],
+  mountain: ['#c8b8a4', '#6a5c54'],
+  'hot-sea': ['#6a2434', '#3a101c'],
+  'temperate-sea': ['#3a2848', '#1c1028'],
+  'frozen-sea': ['#4a5a68', '#243038'],
 };

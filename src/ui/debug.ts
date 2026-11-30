@@ -149,6 +149,8 @@ export function debugMidgame(this: App) {
           starveTurns: 0,
           defenseHp: CONFIG.city.militiaHp,
           production: null,
+          buildBank: 0,
+          needsOrder: false,
         });
         added++;
       }

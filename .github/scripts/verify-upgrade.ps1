@@ -14,8 +14,8 @@
 # from this source tree against the CI installer (a higher version).
 $ErrorActionPreference = 'Stop'
 
-$PreviousRelease = 'v0.4.0'
-$PreviousAsset = 'Proxima-Setup-0.4.0.exe'
+$PreviousRelease = 'v0.4.1'
+$PreviousAsset = 'Proxima-Setup-0.4.1.exe'
 
 function Get-UninstallRoots {
   @(

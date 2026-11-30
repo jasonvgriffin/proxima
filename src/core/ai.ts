@@ -687,7 +687,8 @@ function considerPolitics(game: Game, factionId: FactionId, personality: Persona
         .map((id) => ({ id, score: game.citiesOf(id).length }));
       const target = rotatePick(holdouts, game.state.round);
       if (target) {
-        game.propose(target, 'war');
+        const declared = game.propose(target, 'war');
+        if (declared.ok) game.noteDecision(`${factionId} opens a war with ${target}.`);
         declaredWar = true;
       }
     }
@@ -707,7 +708,8 @@ function considerPolitics(game: Game, factionId: FactionId, personality: Persona
       game.state.round,
     );
     if (target && game.relation(factionId, target).stance !== 'war') {
-      game.propose(target, 'war');
+      const declared = game.propose(target, 'war');
+      if (declared.ok) game.noteDecision(`${factionId} opens a war with ${target}.`);
       declaredWar = true;
     }
   }

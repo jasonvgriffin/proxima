@@ -2,7 +2,7 @@ import type { App } from '../app';
 import { paintUnitIcon, unitKindFor } from '../../art/units';
 import { FACTIONS } from '../../core/factions';
 import { TECHS, techAvailable, techById } from '../../core/tech';
-import { renderTechTree } from '../techtree';
+import { fitTreeCamera, panTree, renderTechDetail, renderTechTree, wheelTree, zoomTreeAt, type TechTreeModel } from '../techtree';
 import { CHASSIS, WEAPONS, ARMORS, SPECIALS, partKnown } from '../../core/parts';
 import { esc } from '../text';
 
@@ -53,11 +53,65 @@ export function fitTree(this: App) {
   const view = this.overlay.querySelector('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
   const canvas = this.overlay.querySelector('[data-testid="tech-canvas"]') as HTMLElement | null;
   if (!view || !canvas || canvas.offsetWidth === 0 || canvas.offsetHeight === 0) return;
-  const zoom = Math.min(1, (view.clientWidth - 24) / canvas.offsetWidth, (view.clientHeight - 24) / canvas.offsetHeight);
-  this.treeCam.zoom = Math.max(0.22, zoom);
-  this.treeCam.x = 12;
-  this.treeCam.y = 12;
+  this.treeCam = fitTreeCamera(view.clientWidth, view.clientHeight, canvas.offsetWidth, canvas.offsetHeight);
   this.applyTreeCam();
+}
+
+export function centerTreeOn(this: App, id: string | null) {
+  const view = this.overlay.querySelector('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
+  const node = id ? (this.overlay.querySelector(`[data-tech="${CSS.escape(id)}"]`) as HTMLElement | null) : null;
+  if (!view || !node) {
+    this.fitTree();
+    return;
+  }
+  const zoom = this.treeCam.zoom;
+  const nx = node.offsetLeft + node.offsetWidth / 2;
+  const ny = node.offsetTop + node.offsetHeight / 2;
+  this.treeCam.x = view.clientWidth / 2 - nx * zoom;
+  this.treeCam.y = view.clientHeight / 2 - ny * zoom;
+  this.applyTreeCam();
+}
+
+function treeModel(app: App): TechTreeModel | null {
+  const game = app.game;
+  if (!game) return null;
+  const faction = game.state.factions[game.state.playerFaction];
+  return {
+    points: faction.researchPoints,
+    rate: game.ratesFor(game.state.playerFaction).research,
+    known: faction.techs,
+    researching: faction.researching,
+    goal: faction.researchGoal,
+    queue: faction.researchQueue ?? [],
+    origins: faction.techOrigins ?? {},
+    selected: app.treeSelected,
+    notice: app.treeNotice,
+    cam: app.treeCam,
+  };
+}
+
+/** Highlight the selected chain and refresh the detail pane without rebuilding the nodes. */
+export function applyTechSelection(this: App) {
+  const canvas = this.overlay.querySelector('[data-testid="tech-canvas"]') as HTMLElement | null;
+  const model = treeModel(this);
+  if (!canvas || !model) return;
+  const id = this.treeSelected;
+  canvas.classList.toggle('has-focus', !!id);
+  const node = id ? (canvas.querySelector(`[data-tech="${CSS.escape(id)}"]`) as HTMLElement | null) : null;
+  const ids = new Set(
+    [id ?? '', node?.dataset.ancestors ?? '', node?.dataset.descendants ?? ''].join(',').split(',').filter(Boolean),
+  );
+  canvas.querySelectorAll('.tech-node').forEach((el) => {
+    const tech = el.getAttribute('data-tech');
+    el.classList.toggle('is-chain', !!tech && ids.has(tech));
+  });
+  canvas.querySelectorAll('[data-edge]').forEach((edge) => {
+    const from = edge.getAttribute('data-from');
+    const to = edge.getAttribute('data-to');
+    edge.classList.toggle('is-chain', !!from && !!to && ids.has(from) && ids.has(to));
+  });
+  const aside = this.overlay.querySelector('[data-testid="tech-detail"]');
+  if (aside) aside.outerHTML = renderTechDetail(id, model);
 }
 
 export function onTreeHover(this: App, event: Event) {
@@ -79,28 +133,67 @@ export function onTreeHover(this: App, event: Event) {
 }
 
 export function onTreePointerDown(this: App, event: PointerEvent) {
-  const viewport = (event.target as HTMLElement | null)?.closest?.('[data-testid="tech-tree-viewport"]');
+  if (event.button !== 0) return;
+  const viewport = (event.target as HTMLElement | null)?.closest?.('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
   if (!viewport) return;
-  if ((event.target as HTMLElement | null)?.closest?.('[data-tech]')) return;
-  this.treeDrag = { x: event.clientX, y: event.clientY, panX: this.treeCam.x, panY: this.treeCam.y, pointer: event.pointerId };
+  this.treeDrag = {
+    x: event.clientX,
+    y: event.clientY,
+    panX: this.treeCam.x,
+    panY: this.treeCam.y,
+    pointer: event.pointerId,
+    moved: false,
+    onNode: !!(event.target as HTMLElement | null)?.closest?.('[data-tech]'),
+  };
 }
 
 export function onTreePointerMove(this: App, event: PointerEvent) {
   if (!this.treeDrag || this.treeDrag.pointer !== event.pointerId) return;
-  this.treeCam.x = this.treeDrag.panX + event.clientX - this.treeDrag.x;
-  this.treeCam.y = this.treeDrag.panY + event.clientY - this.treeDrag.y;
+  const dx = event.clientX - this.treeDrag.x;
+  const dy = event.clientY - this.treeDrag.y;
+  const threshold = this.treeDrag.onNode ? 14 : 6;
+  if (!this.treeDrag.moved && Math.hypot(dx, dy) < threshold) return;
+  this.treeDrag.moved = true;
+  const viewport = document.querySelector('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
+  if (viewport && !viewport.hasPointerCapture(event.pointerId)) viewport.setPointerCapture(event.pointerId);
+  this.treeCam.x = this.treeDrag.panX + dx;
+  this.treeCam.y = this.treeDrag.panY + dy;
   this.applyTreeCam();
 }
 
 export function onTreePointerUp(this: App, event: PointerEvent) {
-  if (this.treeDrag?.pointer === event.pointerId) this.treeDrag = null;
+  if (this.treeDrag?.pointer !== event.pointerId) return;
+  if (this.treeDrag.moved) this.treeIgnoreClick = true;
+  this.treeDrag = null;
 }
 
 export function onTreeWheel(this: App, event: WheelEvent) {
-  if (!(event.target as HTMLElement | null)?.closest?.('[data-testid="tech-tree-viewport"]')) return;
+  const viewport = (event.target as HTMLElement | null)?.closest?.('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
+  if (!viewport) return;
   event.preventDefault();
-  const factor = event.deltaY < 0 ? 1.08 : 0.92;
-  this.treeCam.zoom = Math.min(1.5, Math.max(0.22, this.treeCam.zoom * factor));
+  const rect = viewport.getBoundingClientRect();
+  this.treeCam = wheelTree(
+    this.treeCam,
+    event.deltaX,
+    event.deltaY,
+    event.shiftKey,
+    event.ctrlKey || event.metaKey,
+    event.clientX - rect.left,
+    event.clientY - rect.top,
+  );
+  this.applyTreeCam();
+}
+
+export function nudgeTree(this: App, dx: number, dy: number) {
+  this.treeCam = panTree(this.treeCam, dx, dy);
+  this.applyTreeCam();
+}
+
+export function zoomTree(this: App, factor: number) {
+  const view = this.overlay.querySelector('[data-testid="tech-tree-viewport"]') as HTMLElement | null;
+  const originX = (view?.clientWidth ?? 400) / 2;
+  const originY = (view?.clientHeight ?? 300) / 2;
+  this.treeCam = zoomTreeAt(this.treeCam, factor, originX, originY);
   this.applyTreeCam();
 }
 

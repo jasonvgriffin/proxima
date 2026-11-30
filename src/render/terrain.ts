@@ -84,10 +84,14 @@ export function paintChunk(
       sctx.globalAlpha = 1;
       const left = sampleElevation(tiles, width, height, gx - 1, gy, tile.elevation);
       const up = sampleElevation(tiles, width, height, gx, gy - 1, tile.elevation);
-      const light = (tile.elevation - left) * 1.15 + (tile.elevation - up) * 0.75;
-      const alpha = Math.max(0, Math.min(0.5, Math.abs(light)));
+      const elev = tile.elevation ?? 0.5;
+      const roll = elev > 0.5 ? (elev - 0.5) * 0.55 : (0.5 - elev) * 0.42;
+      sctx.fillStyle = elev > 0.5 ? `rgba(255, 214, 160, ${roll})` : `rgba(48, 16, 8, ${roll})`;
+      sctx.fillRect(px, py, TILE_PX, TILE_PX);
+      const light = (tile.elevation - left) * 2.6 + (tile.elevation - up) * 1.8;
+      const alpha = Math.max(0, Math.min(0.78, Math.abs(light)));
       if (alpha > 0.02) {
-        sctx.fillStyle = light > 0 ? `rgba(255, 236, 206, ${alpha})` : `rgba(12, 16, 28, ${alpha})`;
+        sctx.fillStyle = light > 0 ? `rgba(255, 228, 190, ${alpha})` : `rgba(28, 10, 6, ${alpha})`;
         sctx.fillRect(px, py, TILE_PX, TILE_PX);
       }
       if (tile.rainfall > 0.62 && !isSea(tile.terrain)) {
@@ -209,6 +213,9 @@ function drawMarks(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: nu
     ctx.fillStyle = `rgba(255,255,255,${0.03 + (i % 2) * 0.03})`;
     ctx.fillRect(sx, sy, 2, 2);
   }
+  if (tile.terrain === 'alien-growth' || tile.terrain === 'toxic' || tile.special === 'spores') {
+    drawFungus(ctx, px, py, n, tile.terrain === 'alien-growth' || tile.special === 'spores');
+  }
   if (tile.resource) drawResourceIcon(ctx, tile.resource, px + 6, py + TILE_PX - 12);
   if (tile.special) drawSpecialIcon(ctx, tile.special, px + TILE_PX - 14, py + 6);
   if (tile.scarred) {
@@ -219,6 +226,26 @@ function drawMarks(ctx: CanvasRenderingContext2D, tile: Tile, px: number, py: nu
     ctx.lineTo(px + 14, py + 16);
     ctx.lineTo(px + TILE_PX - 8, py + TILE_PX - 6);
     ctx.stroke();
+  }
+}
+
+/** Original xenofungus: yellow-green caps on stalks. Not a copy of another game's sprite. */
+function drawFungus(ctx: CanvasRenderingContext2D, px: number, py: number, n: number, thick: boolean) {
+  const count = thick ? 5 : 3;
+  for (let i = 0; i < count; i += 1) {
+    const x = px + 4 + ((n * (i + 3) * 19) % (TILE_PX - 10));
+    const y = py + 6 + ((n * (i + 7) * 11) % (TILE_PX - 12));
+    const h = thick ? 8 + (i % 3) * 2 : 5;
+    ctx.strokeStyle = '#1c3a12';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (i % 2 === 0 ? 1 : -1), y - h);
+    ctx.stroke();
+    ctx.fillStyle = i % 2 === 0 ? '#c6e24a' : '#7dba32';
+    ctx.beginPath();
+    ctx.ellipse(x, y - h, thick ? 3.2 : 2.2, thick ? 2.2 : 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 

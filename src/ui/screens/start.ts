@@ -31,6 +31,7 @@ export function renderMenu(this: App) {
           <button class="btn" data-action="game-options" data-testid="game-options">Game Options</button>
           <button class="btn" data-action="menu-audio" data-testid="menu-audio">Audio</button>
           <button class="btn" data-action="quit" data-testid="quit">Quit</button>
+          <button class="btn" data-action="send-report" data-testid="send-report">Send report</button>
         </div>
       </div>
       <canvas class="menu-bg" id="menu-bg"></canvas>
