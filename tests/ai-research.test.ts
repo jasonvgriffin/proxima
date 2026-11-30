@@ -10,7 +10,7 @@ describe('AI research on the tech graph', () => {
     const ironclad = chooseResearchTarget('ironclad', startingTechs('ironclad'), FACTIONS.ironclad.personality);
     expect(ironclad).toEqual({ id: 'planetary-supremacy', asGoal: true });
     const verdantia = chooseResearchTarget('verdantia', startingTechs('verdantia'), FACTIONS.verdantia.personality);
-    expect(verdantia).toEqual({ id: 'world-garden', asGoal: true });
+    expect(verdantia).toEqual({ id: 'salvage-rigs', asGoal: false });
     expect(pathToGoal('world-garden', startingTechs('verdantia'))).toContain('sealed-habitats');
   });
 

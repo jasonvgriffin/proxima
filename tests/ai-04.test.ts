@@ -4,28 +4,33 @@ import { runAi, wantsToFight } from '../src/core/ai';
 import { isHostileClimate } from '../src/core/geography';
 import { Game } from '../src/core/game';
 import { starterDesigns } from '../src/core/parts';
-import { peaceWindowFor } from '../src/core/personalities';
+import { FACTION_AI, peaceWindowFor } from '../src/core/personalities';
 import { isSea } from '../src/core/rules';
 import type { FactionId, Unit } from '../src/core/types';
 import { runOneGame } from '../scripts/sim';
 
 describe('0.4.0 AI and ship rules', () => {
-  it('keeps the 0.3.0 wait after the peace window', () => {
+  it('waits out the 0.5.0 fight delay after the peace window', () => {
+    expect(FACTION_AI.verdantia.fightDelayNormal).toBe(2);
+    expect(FACTION_AI.verdantia.fightDelayEasy).toBe(10);
+    expect(FACTION_AI.ironclad.fightDelayNormal).toBe(0);
+    expect(FACTION_AI.ironclad.fightDelayEasy).toBe(20);
+
     const quiet = peaceWindowFor('verdantia', 'normal');
     expect(wantsToFight('verdantia', 'normal', quiet)).toBe(false);
-    expect(wantsToFight('verdantia', 'normal', quiet + 14)).toBe(false);
-    expect(wantsToFight('verdantia', 'normal', quiet + 15)).toBe(true);
+    expect(wantsToFight('verdantia', 'normal', quiet + 2)).toBe(false);
+    expect(wantsToFight('verdantia', 'normal', quiet + 3)).toBe(true);
 
     const easyWindow = peaceWindowFor('verdantia', 'easy');
-    expect(wantsToFight('verdantia', 'easy', easyWindow + 18)).toBe(false);
-    expect(wantsToFight('verdantia', 'easy', easyWindow + 19)).toBe(true);
+    expect(wantsToFight('verdantia', 'easy', easyWindow + 10)).toBe(false);
+    expect(wantsToFight('verdantia', 'easy', easyWindow + 11)).toBe(true);
 
     const aggressive = peaceWindowFor('ironclad', 'normal');
     expect(wantsToFight('ironclad', 'normal', aggressive)).toBe(false);
     expect(wantsToFight('ironclad', 'normal', aggressive + 1)).toBe(true);
     const easyIron = peaceWindowFor('ironclad', 'easy');
-    expect(wantsToFight('ironclad', 'easy', easyIron)).toBe(false);
-    expect(wantsToFight('ironclad', 'easy', easyIron + 1)).toBe(true);
+    expect(wantsToFight('ironclad', 'easy', easyIron + 20)).toBe(false);
+    expect(wantsToFight('ironclad', 'easy', easyIron + 21)).toBe(true);
   });
 
   it('has a trader offer an exploration pact, and leaves Ironclad alone', () => {
