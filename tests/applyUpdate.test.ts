@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -7,6 +7,7 @@ import { downloadWarning, readyToUpdateCopy, renderDownloadConsent, renderUpdate
 
 const require = createRequire(import.meta.url);
 const {
+  acceptPendingUpdate,
   buildApplyHelper,
   canApplyUpdate,
   clearPendingUpdate,
@@ -14,19 +15,26 @@ const {
   readPendingUpdate,
   sanitizePending,
   spawnHelper,
+  stagedVersionSuperseded,
   stripDevicePath,
   windowsLongPath,
   updateLogPath,
   writeHelper,
   writePendingUpdate,
 } = require('../shared/applyUpdate.cjs') as {
+  acceptPendingUpdate: (
+    dir: string,
+    currentVersion: string,
+    updatesRoot: string,
+  ) => { version: string; file: string } | null;
   buildApplyHelper: (plan: Record<string, unknown>) => string;
   canApplyUpdate: (pending: { confirmed?: boolean; applyOnQuit?: boolean; file?: string; sha256?: string } | null) => boolean;
   clearPendingUpdate: (dir: string) => void;
   fileMatches: (file: string, size: number, sha256: string) => boolean;
   readPendingUpdate: (dir: string) => { confirmed: boolean; version: string; applyOnQuit: boolean } | null;
   sanitizePending: (value: unknown) => { confirmed: boolean } | null;
-  spawnHelper: (script: string, spawnImpl: (file: string, args: string[], opts: { timeout?: number; encoding?: string }) => { status?: number | null; stdout?: string; stderr?: string }) => { status?: number | null };
+  stagedVersionSuperseded: (pendingVersion: string, currentVersion: string) => boolean;
+  spawnHelper: (script: string, spawnImpl: (file: string, args: string[], opts: { timeout?: number; encoding?: string; windowsHide?: boolean }) => { status?: number | null; stdout?: string; stderr?: string }) => { status?: number | null };
   stripDevicePath: (filePath: string) => string;
   windowsLongPath: (filePath: string) => string;
   updateLogPath: (script: string) => string;
@@ -112,7 +120,7 @@ describe('apply-update helper', () => {
     expect(bytes[1]).toBe(0xbb);
     expect(bytes[2]).toBe(0xbf);
     expect(readFileSync(file, 'utf8')).toContain('Wait-PidExit');
-    const calls: { file: string; args: string[]; opts: { timeout?: number; encoding?: string } }[] = [];
+    const calls: { file: string; args: string[]; opts: { timeout?: number; encoding?: string; windowsHide?: boolean } }[] = [];
     let launchText = '';
     spawnHelper(file, (command, args, opts) => {
       calls.push({ file: command, args, opts });
@@ -126,9 +134,12 @@ describe('apply-update helper', () => {
     expect(calls[0].args).not.toContain('-WindowStyle Hidden');
     expect(calls[0].opts.timeout).toBe(30000);
     expect(calls[0].opts.encoding).toBe('utf8');
+    expect(calls[0].opts.windowsHide).toBe(true);
     expect(launchText).toContain('Win32_Process');
     expect(launchText).toContain('Invoke-CimMethod');
     expect(launchText).toContain('-WindowStyle Hidden');
+    expect(launchText).toContain('FreeConsole');
+    expect(launchText).toContain('GetConsoleWindow');
     expect(launchText).toContain(windowsLongPath(file));
     expect(launchText).not.toContain('delete-app-data');
     expect(existsSync(calls[0].args.at(-1) as string)).toBe(false);
@@ -146,6 +157,94 @@ describe('apply-update helper', () => {
     );
     expect(stripDevicePath('\\\\?\\UNC\\server\\share\\apply-update-launch.ps1')).toBe('\\\\server\\share\\apply-update-launch.ps1');
     expect(stripDevicePath('C:\\Temp\\apply-update-launch.ps1')).toBe('C:\\Temp\\apply-update-launch.ps1');
+  });
+});
+
+describe('apply helper releases the exe and hides its console', () => {
+  it('waits out renderer and GPU children, then stops anything still holding the exe', () => {
+    const script = buildApplyHelper(plan('installed', '0.6.0'));
+    expect(script).toContain('FreeConsole');
+    expect(script).toContain('GetConsoleWindow');
+    expect(script).toContain('ShowWindow');
+    expect(script).toContain('Get-TargetPids');
+    expect(script).toContain('ExecutablePath');
+    expect(script).toContain('renderer');
+    expect(script).toContain('GPU');
+    expect(script).toContain('Stop-LingeringTarget');
+    expect(script).toContain('Stop-Process');
+    expect(script).toContain('CloseMainWindow');
+    const unlocks = script.split('Wait-FileUnlocked').length - 1;
+    expect(unlocks).toBeGreaterThanOrEqual(2);
+    const stopAt = script.indexOf('Stop-LingeringTarget');
+    const failAt = script.indexOf('The app file stayed in use');
+    expect(stopAt).toBeGreaterThan(-1);
+    expect(failAt).toBeGreaterThan(stopAt);
+  });
+});
+
+describe('a staged update already installed is discarded', () => {
+  const sha = 'ab'.repeat(32);
+
+  function stage(dir: string, file: string, version: string) {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, 'exe');
+    writePendingUpdate(dir, {
+      confirmed: true,
+      applyOnQuit: true,
+      mode: 'installed',
+      version,
+      file,
+      sha256: sha,
+      size: 3,
+    });
+  }
+
+  it('treats the same version and any older version as already installed', () => {
+    expect(stagedVersionSuperseded('0.5.0', '0.5.0')).toBe(true);
+    expect(stagedVersionSuperseded('v0.4.1', '0.5.0')).toBe(true);
+    expect(stagedVersionSuperseded('0.6.0', '0.5.0')).toBe(false);
+    expect(stagedVersionSuperseded('0.6.0-ci.4', '0.5.0')).toBe(false);
+    expect(stagedVersionSuperseded('not-a-version', '0.5.0')).toBe(false);
+  });
+
+  it('clears the pending record and deletes the staged installer when that version is already running', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proxima-stale-'));
+    const updates = join(dir, 'updates');
+    const file = join(updates, 'Proxima-Setup-0.5.0.exe');
+    stage(dir, file, '0.5.0');
+    expect(acceptPendingUpdate(dir, '0.5.0', updates)).toBeNull();
+    expect(readPendingUpdate(dir)).toBeNull();
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('discards a staged installer older than the running build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proxima-older-'));
+    const updates = join(dir, 'updates');
+    const file = join(updates, 'Proxima-Setup-0.4.1.exe');
+    stage(dir, file, '0.4.1');
+    expect(acceptPendingUpdate(dir, '0.6.0', updates)).toBeNull();
+    expect(existsSync(file)).toBe(false);
+    expect(readPendingUpdate(dir)).toBeNull();
+  });
+
+  it('keeps a staged installer newer than the running build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proxima-newer-'));
+    const updates = join(dir, 'updates');
+    const file = join(updates, 'Proxima-Setup-0.6.0.exe');
+    stage(dir, file, '0.6.0');
+    expect(acceptPendingUpdate(dir, '0.5.0', updates)?.version).toBe('0.6.0');
+    expect(existsSync(file)).toBe(true);
+    expect(readPendingUpdate(dir)?.version).toBe('0.6.0');
+  });
+
+  it('does not delete a file outside the updates folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proxima-outside-'));
+    const updates = join(dir, 'updates');
+    const file = join(dir, 'Proxima-Setup-0.5.0.exe');
+    stage(dir, file, '0.5.0');
+    expect(acceptPendingUpdate(dir, '0.5.0', updates)).toBeNull();
+    expect(existsSync(file)).toBe(true);
+    expect(readPendingUpdate(dir)).toBeNull();
   });
 });
 

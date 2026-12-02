@@ -9,9 +9,9 @@ const { checkLatestRelease, chooseInstaller, isAllowedReleaseUrl, normalizeVersi
 const { writeVerifiedStream } = require('../shared/downloadFile.cjs');
 const {
   updatesDirectory,
-  readPendingUpdate,
   writePendingUpdate,
   clearPendingUpdate,
+  acceptPendingUpdate,
   readUpdateError,
   clearUpdateError,
   fileMatches,
@@ -137,7 +137,7 @@ if (!gotLock) {
   }
 
   function loadReadyUpdate() {
-    const pending = readPendingUpdate(userDataDir());
+    const pending = acceptPendingUpdate(userDataDir(), app.getVersion(), updatesRoot());
     const mode = updateMode();
     if (!pending || (mode && pending.mode !== mode) || !isInsideDir(pending.file, updatesRoot())) {
       if (pending) clearPendingUpdate(userDataDir());
