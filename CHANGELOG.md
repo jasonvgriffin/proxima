@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- The Windows updater waits for Proxima and any renderer, GPU, or utility process still holding the exe, closes those if they linger, and hides the helper console so an empty terminal window does not stay open.
+- A staged update that is already installed, or older than the running build, is discarded on startup. The pause menu no longer offers that version again.
+- The tech tree is a simpler map: each technology is a name and a state, prerequisite lines are straight, and the detail pane carries the description.
+- Current research sits in the top bar between Credits and Grid, with the technology name and the turns remaining. Clicking it opens the tech tree.
+- Unit pictures are redrawn. The terraformer is a tracked machine with a blade and a tiller, and the other units are easier to tell apart on the map.
+- The in-place upgrade check installs published v0.5.0 and updates over it.
+
 ## 0.5.0
 
 - Faction rows are retuned so builders can found real empires and Ironclad no longer gets a second mineral bonus. The numbers and the simulation tables are in `docs/review-0.5.0.md`.

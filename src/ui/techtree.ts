@@ -2,15 +2,15 @@ import { ancestorIds, descendantIds, turnsToFinish } from '../core/researchPath'
 import { TECHS, TECH_LANES, techById, type TechDef, type TechLane } from '../core/tech';
 import type { TechOrigin } from '../core/types';
 
-const NODE_W = 188;
-const NODE_H = 104;
-const GAP_X = 64;
-const GAP_Y = 12;
-const SUB_GAP = 12;
-const LABEL_H = 20;
-const LANE_PAD = 18;
-const MARGIN_X = 16;
-const MARGIN_Y = 12;
+const NODE_W = 210;
+const NODE_H = 84;
+const GAP_X = 52;
+const GAP_Y = 18;
+const SUB_GAP = 14;
+const LABEL_H = 22;
+const LANE_PAD = 22;
+const MARGIN_X = 20;
+const MARGIN_Y = 16;
 
 function stackShape(count: number): { cols: number; rows: number } {
   if (count >= 3) return { cols: 2, rows: Math.ceil(count / 2) };
@@ -159,7 +159,7 @@ export function renderTechTree(model: TechTreeModel): string {
       const y1 = from.y + from.h / 2;
       const x2 = to.x;
       const y2 = to.y + to.h / 2;
-      const bend = Math.max(28, (x2 - x1) / 2);
+      const mid = Math.round(x1 + Math.max(16, (x2 - x1) / 2));
       const hot = selectedChain.has(req) && selectedChain.has(tech.id);
       const path = queued.has(req) && queued.has(tech.id);
       const forward = model.researching === req || (model.researching != null && ahead.has(tech.id) && (ahead.has(req) || model.researching === req));
@@ -167,7 +167,7 @@ export function renderTechTree(model: TechTreeModel): string {
         .filter(Boolean)
         .join(' ');
       return [
-        `<path class="${classes}" data-edge="1" data-from="${esc(req)}" data-to="${esc(tech.id)}" d="M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}"/>`,
+        `<path class="${classes}" data-edge="1" data-from="${esc(req)}" data-to="${esc(tech.id)}" d="M ${x1} ${y1} H ${mid} V ${y2} H ${x2}"/>`,
       ];
     });
   });
@@ -202,20 +202,16 @@ export function renderTechTree(model: TechTreeModel): string {
     const badge = step >= 0 ? `<span class="tech-step">${step + 1}</span>` : '';
     const originTag =
       origin === 'espionage' ? '<span class="tech-origin">Stolen</span>' : origin === 'treaty' ? '<span class="tech-origin">Treaty</span>' : '';
-    const unlock = tech.unlocks[0]?.name ?? 'Opens the next step';
-    const extra = tech.unlocks.length > 1 ? ` +${tech.unlocks.length - 1}` : '';
     const pct =
       state === 'researching' && tech.cost > 0 ? Math.max(4, Math.min(100, Math.round((model.points / tech.cost) * 100))) : 0;
     const progress =
       state === 'researching'
-        ? `<span class="tech-progress" aria-hidden="true"><span style="width:${pct}%"></span></span><span class="tech-progress-label">${model.points}/${tech.cost}</span>`
+        ? `<span class="tech-progress" aria-hidden="true"><span style="width:${pct}%"></span></span>`
         : '';
     return `<button type="button" class="${classes}" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px" data-action="tech-node" data-tech="${esc(tech.id)}" data-testid="tech-node-${esc(tech.id)}" data-state="${state}" data-ancestors="${esc(ancestors)}" data-descendants="${esc(descendants)}" title="${esc(tech.name)}">
       ${badge}${originTag}
-      <span class="tech-era">${esc(eraLabel(tech.era))} · ${esc(laneLabel(tech.lane))}</span>
       <span class="tech-name">${esc(tech.name)}</span>
-      <span class="tech-meta">${esc(turnText(tech, model, state))}</span>
-      <span class="tech-unlock">${esc(unlock)}${esc(extra)}</span>
+      <span class="tech-state-label">${esc(stateLabel(state))}</span>
       ${progress}
     </button>`;
   }).join('');
@@ -257,7 +253,7 @@ export function renderTechTree(model: TechTreeModel): string {
       </div>
       ${renderTechDetail(focused, model)}
     </div>
-    <p class="muted tech-legend">Known, researching, available, and locked. Gold outline is the prerequisite chain and everything it leads to. Press T to open or close. Drag to pan. Scroll to pan, shift-scroll to pan sideways, ctrl-scroll to zoom toward the pointer. Arrow keys pan. Double-click a technology to research it. A stolen tech is marked Stolen. A tech copied by a research treaty is marked Treaty.</p>
+    <p class="tech-legend" data-testid="tech-legend"><span class="swatch state-known">Known</span><span class="swatch state-researching">Researching</span><span class="swatch state-available">Available</span><span class="swatch state-locked">Locked</span><span class="muted">Click to select. Double-click to research. A locked tech queues its path.</span></p>
   </div></div>`;
 }
 
@@ -329,6 +325,13 @@ export function renderTechDetail(id: string | null, model: TechTreeModel): strin
     ${downstream ? `<ul>${downstream}</ul>` : '<p class="muted">Nothing further on this branch.</p>'}
     ${action}
   </aside>`;
+}
+
+function stateLabel(state: ReturnType<typeof stateOf>): string {
+  if (state === 'known') return 'Known';
+  if (state === 'researching') return 'Researching';
+  if (state === 'available') return 'Available';
+  return 'Locked';
 }
 
 function eraLabel(era: TechDef['era']): string {

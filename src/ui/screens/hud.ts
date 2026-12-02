@@ -70,13 +70,15 @@ export function refreshGame(this: App) {
   const cal = game.calendar();
   const research = faction.researching ? techById(faction.researching) : undefined;
   const turnsLeft = research ? turnsToFinish(research.cost, faction.researchPoints, rates.research) : null;
-  const turnLabel = !research
-    ? 'Choose'
+  const researchName = research ? research.name : 'Choose research';
+  const researchDetail = !research
+    ? 'Opens the tech tree'
     : turnsLeft == null
-      ? 'no income'
+      ? `${faction.researchPoints}/${research.cost} · no income`
       : turnsLeft === 0
-        ? 'ready'
-        : `${turnsLeft} turn${turnsLeft === 1 ? '' : 's'}`;
+        ? `${faction.researchPoints}/${research.cost} · ready`
+        : `${faction.researchPoints}/${research.cost} · ${turnsLeft} turn${turnsLeft === 1 ? '' : 's'}`;
+  const researchPct = research && research.cost > 0 ? Math.max(0, Math.min(100, Math.round((faction.researchPoints / research.cost) * 100))) : 0;
   this.stage.querySelector('#topbar')!.innerHTML = `
     <strong class="brand">Proxima</strong>
     <div data-testid="calendar">${esc(cal.label)}</div>
@@ -85,9 +87,14 @@ export function refreshGame(this: App) {
       <div class="chip"><span>Minerals</span><b>${rates.minerals}/t</b></div>
       <div class="chip"><span>Nutrients</span><b>${rates.nutrients}/t</b></div>
       <div class="chip"><span>Energy</span><b>${faction.energy}</b></div>
-      <button type="button" class="chip chip-btn research-chip" data-action="open-research" data-testid="research-chip" title="${research ? esc(research.name) : 'Research'}"><span>${research ? esc(research.name) : 'Research'}</span><b>${research ? `${faction.researchPoints}/${research.cost} · ${esc(turnLabel)}` : faction.researchPoints}</b></button>
-      <div class="chip"><span>Credits</span><b>${faction.credits}</b></div>
+      <div class="chip" data-testid="credits-chip"><span>Credits</span><b>${faction.credits}</b></div>
     </div>
+    <button type="button" class="research-slot${research ? ' is-active' : ''}" data-action="open-research" data-testid="research-chip" title="${esc(researchName)}">
+      <span class="research-kicker">Research</span>
+      <span class="research-name" data-testid="research-name">${esc(researchName)}</span>
+      <span class="research-detail" data-testid="research-detail">${esc(researchDetail)}</span>
+      ${research ? `<span class="research-meter" aria-hidden="true"><i style="width:${researchPct}%"></i></span>` : ''}
+    </button>
     <button class="btn small ${this.map?.showGrid ? 'on' : ''}" data-action="toggle-grid" data-testid="toggle-grid">${this.map?.showGrid ? 'Grid on' : 'Grid'}</button>
     <button class="btn small" data-action="open-diplomacy" data-testid="open-diplomacy">Diplomacy</button>
     <button class="btn small" data-action="open-spies" data-testid="open-spies">Spies</button>

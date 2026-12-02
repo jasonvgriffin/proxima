@@ -11,6 +11,11 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - 2026-11-30: Electron's crashReporter still requires a submitURL when uploads are off. Point it at the GitHub issues URL, leave uploadToServer false, and let the player send a local zip.
 - 2026-11-30: The Windows upgrade job's TEMP is an 8.3 path (`C:\\Users\\RUNNER~1\\...`). powershell.exe -File says that file does not exist when short names are disabled. Resolve TEMP with `%~fI` and pass the long path to -File.
 - 2026-11-30: Proxima 0.4.1 deletes `%TEMP%\\Proxima` on startup when no update is pending. The upgrade test must stage the new installer after that sweep, or the helper script is gone before PowerShell starts.
+- 2026-12-02: After the main process exits, a renderer, GPU, or utility process can keep Proxima.exe locked. The helper has to find those by image path, wait, then close and stop them before it says the file stayed in use.
+- 2026-12-02: Win32_Process Create leaves the update helper a console. FreeConsole in the helper and the launcher, plus windowsHide on the Node spawn, is what closes that empty window.
+- 2026-12-02: On startup, drop a staged update whose version is the running version or older, and delete the installer only when it sits inside the updates folder. A manual install of that version otherwise still says it is ready.
+- 2026-12-02: The upgrade job runs `scripts/apply-update.cjs` without `npm ci`. `shared/applyUpdate.cjs` cannot require a package such as semver, or the helper never starts.
+- 2026-12-02: Put the research control after Credits with margin-right auto. The name stays on one line, with no ellipsis, and the buttons stay against the right edge.
 
 ## General lessons (from Eve's shared app-build-lessons skill; Eve keeps this section in sync)
 
@@ -50,4 +55,6 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - Group chats wake every member on every message. Keep specialist bots out of busy rooms and message them directly at checkpoints.
 - Make sure one release event builds once (concurrency group, skip CI on docs-only commits).
 - Verify the release yourself: the run succeeded, the asset is attached, the version is correct and it's signed with the same cert.
+- A Windows process started with Win32_Process.Create still gets a console. -WindowStyle Hidden does not close it. Free the console from inside the script, and set windowsHide on the Node spawn.
+- A staged installer that matches or predates the running version has to be discarded when the app loads. Checking only at download time leaves the prompt up after a manual install.
 - Check tool availability before delegating. Background helpers can't launch cloud agents, so the orchestrator launches them. (Recipe app 1.0.9.)

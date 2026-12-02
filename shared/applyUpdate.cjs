@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { isInsideDir } = require('./security.cjs');
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const SHA256_RE = /^[a-f0-9]{64}$/i;
@@ -69,6 +70,79 @@ function writePendingUpdate(userData, record) {
 
 function clearPendingUpdate(userData) {
   fs.rmSync(pendingUpdatePath(userData), { force: true });
+}
+
+/**
+ * Compare two Proxima versions. Returns -1, 0, 1, or null when either side
+ * is not a version. A prerelease is older than the same numbers with no
+ * prerelease. This file is loaded by the upgrade job before npm ci, so it
+ * cannot require the semver package.
+ */
+function compareVersions(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  if (!a || !b) return null;
+  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+  if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
+  return comparePrerelease(a.pre, b.pre);
+}
+
+function parseVersion(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i.exec(String(value).trim());
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    pre: match[4] ? match[4].split('.') : null,
+  };
+}
+
+function comparePrerelease(left, right) {
+  if (!left && !right) return 0;
+  if (!left) return 1;
+  if (!right) return -1;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    if (left[index] == null) return -1;
+    if (right[index] == null) return 1;
+    const leftNumber = /^\d+$/.test(left[index]);
+    const rightNumber = /^\d+$/.test(right[index]);
+    if (leftNumber && rightNumber) {
+      const diff = Number(left[index]) - Number(right[index]);
+      if (diff !== 0) return diff < 0 ? -1 : 1;
+    } else if (leftNumber !== rightNumber) {
+      return leftNumber ? -1 : 1;
+    } else if (left[index] !== right[index]) {
+      return left[index] < right[index] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+/** True when the staged installer is the running version, or older than it. */
+function stagedVersionSuperseded(pendingVersion, currentVersion) {
+  const compared = compareVersions(pendingVersion, currentVersion);
+  return compared != null && compared <= 0;
+}
+
+/**
+ * Return a pending update that is still newer than the running build.
+ * A staged version that is already installed, or older, is dropped: the
+ * pending record goes, and the installer file goes when it lives in the
+ * updates folder.
+ */
+function acceptPendingUpdate(userData, currentVersion, updatesRoot) {
+  const pending = readPendingUpdate(userData);
+  if (!pending) return null;
+  if (!stagedVersionSuperseded(pending.version, currentVersion)) return pending;
+  clearPendingUpdate(userData);
+  if (pending.file && updatesRoot && isInsideDir(pending.file, updatesRoot)) {
+    fs.rmSync(pending.file, { force: true });
+  }
+  return null;
 }
 
 function readUpdateError(userData) {
@@ -183,6 +257,66 @@ function buildApplyHelper(plan) {
     '  }',
     '}',
     '',
+    'function Close-UpdateConsole {',
+    '  try {',
+    "    if (-not ('ProximaUpdate.NativeConsole' -as [type])) {",
+    "      Add-Type -Namespace ProximaUpdate -Name NativeConsole -UsingNamespace System.Runtime.InteropServices -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern bool FreeConsole(); [DllImport(\"kernel32.dll\")] public static extern IntPtr GetConsoleWindow(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'",
+    '    }',
+    '    $console = [ProximaUpdate.NativeConsole]::GetConsoleWindow()',
+    '    if ($console -ne [IntPtr]::Zero) { [void][ProximaUpdate.NativeConsole]::ShowWindow($console, 0) }',
+    '    [void][ProximaUpdate.NativeConsole]::FreeConsole()',
+    '  } catch {',
+    '    try { Write-UpdateLog ("console-hide " + $_.Exception.Message) } catch {}',
+    '  }',
+    '}',
+    '',
+    'function Get-TargetPids([string]$Exe) {',
+    '  $ids = New-Object System.Collections.Generic.List[int]',
+    '  $imageName = [System.IO.Path]::GetFileName($Exe)',
+    '  if (-not $imageName) { return @() }',
+    "  $filter = \"Name = '\" + $imageName.Replace(\"'\", \"''\") + \"'\"",
+    '  try {',
+    '    $rows = @(Get-CimInstance Win32_Process -Filter $filter -ErrorAction Stop)',
+    '  } catch {',
+    '    return @()',
+    '  }',
+    '  foreach ($row in $rows) {',
+    '    $image = [string]$row.ExecutablePath',
+    '    if ($image -and [string]::Equals($image, $Exe, [System.StringComparison]::OrdinalIgnoreCase)) {',
+    '      $ids.Add([int]$row.ProcessId)',
+    '    }',
+    '  }',
+    '  return @($ids)',
+    '}',
+    '',
+    'function Wait-TargetClear([string]$Exe, [int]$TimeoutSec) {',
+    '  $deadline = (Get-Date).AddSeconds($TimeoutSec)',
+    '  while ((Get-Date) -lt $deadline) {',
+    '    $ids = @(Get-TargetPids $Exe)',
+    '    if ($ids.Count -eq 0) { return $true }',
+    '    Write-UpdateLog ("waiting for lingering pid " + ($ids -join ","))',
+    '    Start-Sleep -Milliseconds 400',
+    '  }',
+    '  return $false',
+    '}',
+    '',
+    'function Stop-LingeringTarget([string]$Exe) {',
+    '  $ids = @(Get-TargetPids $Exe)',
+    '  foreach ($procId in $ids) {',
+    '    Write-UpdateLog "closing lingering pid $procId"',
+    '    try {',
+    '      $proc = Get-Process -Id $procId -ErrorAction Stop',
+    '      [void]$proc.CloseMainWindow()',
+    '    } catch {}',
+    '  }',
+    '  Start-Sleep -Milliseconds 700',
+    '  $ids = @(Get-TargetPids $Exe)',
+    '  foreach ($procId in $ids) {',
+    '    Write-UpdateLog "stopping lingering pid $procId"',
+    '    try { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue } catch {}',
+    '  }',
+    '}',
+    '',
     'function Test-PidAlive([int]$ProcessId) {',
     '  try {',
     '    return $null -ne (Get-Process -Id $ProcessId -ErrorAction Stop)',
@@ -275,6 +409,7 @@ function buildApplyHelper(plan) {
     '  }',
     '  exit 1',
     '}',
+    'Close-UpdateConsole',
     "Write-UpdateLog 'helper-start'",
     "$plan = @'",
     json,
@@ -289,10 +424,23 @@ function buildApplyHelper(plan) {
     '  exit 1',
     '}',
     '',
-    '# The single-instance lock and the exe handle drop after the process is gone.',
+    '# The single-instance lock drops once the main process is gone. A renderer,',
+    '# GPU, or utility child can still have Proxima.exe mapped after that.',
+    '# Wait for those, then close and stop whatever is still holding the file,',
+    '# and only then try the installer.',
     'Write-UpdateLog "pid $($plan.pid) has exited"',
     'Start-Sleep -Seconds 1',
-    'if (-not (Wait-FileUnlocked $plan.targetExe 60)) {',
+    'if (-not (Wait-TargetClear $plan.targetExe 12)) {',
+    '  Write-UpdateLog "lingering electron children still hold $($plan.targetExe)"',
+    '  Stop-LingeringTarget $plan.targetExe',
+    '  [void](Wait-TargetClear $plan.targetExe 8)',
+    '}',
+    'if (-not (Wait-FileUnlocked $plan.targetExe 15)) {',
+    '  Write-UpdateLog "target still locked, retrying after stopping holders"',
+    '  Stop-LingeringTarget $plan.targetExe',
+    '  [void](Wait-TargetClear $plan.targetExe 8)',
+    '}',
+    'if (-not (Wait-FileUnlocked $plan.targetExe 20)) {',
     '  Write-UpdateLog "target stayed locked: $($plan.targetExe)"',
     '  Write-UpdateError "The app file stayed in use, so the update to $($plan.version) did not start."',
     '  try { Start-Target $plan.targetExe } catch {}',
@@ -338,7 +486,7 @@ function buildApplyHelper(plan) {
     'for ($attempt = 1; $attempt -le 3; $attempt++) {',
     '  if (-not (Wait-FileUnlocked $plan.targetExe 20)) { Start-Sleep -Seconds 1 }',
     '  Write-UpdateLog "installer-start attempt=$attempt $($plan.installerPath)"',
-    "  $proc = Start-Process -FilePath $plan.installerPath -ArgumentList '/S','/currentuser' -Wait -PassThru",
+    "  $proc = Start-Process -FilePath $plan.installerPath -ArgumentList '/S','/currentuser' -WindowStyle Hidden -Wait -PassThru",
     '  $exitCode = $proc.ExitCode',
     '  Write-UpdateLog "installer-exit attempt=$attempt code=$exitCode"',
     '  if ($exitCode -eq 0) { break }',
@@ -438,6 +586,14 @@ function buildLaunchScript(scriptPath, logPath) {
     "  $line = (Get-Date).ToString('o') + ' ' + $Message + [Environment]::NewLine",
     '  [System.IO.File]::AppendAllText($log, $line)',
     '}',
+    'try {',
+    "  if (-not ('ProximaUpdate.NativeConsole' -as [type])) {",
+    "    Add-Type -Namespace ProximaUpdate -Name NativeConsole -UsingNamespace System.Runtime.InteropServices -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern bool FreeConsole(); [DllImport(\"kernel32.dll\")] public static extern IntPtr GetConsoleWindow(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'",
+    '  }',
+    '  $console = [ProximaUpdate.NativeConsole]::GetConsoleWindow()',
+    '  if ($console -ne [IntPtr]::Zero) { [void][ProximaUpdate.NativeConsole]::ShowWindow($console, 0) }',
+    '  [void][ProximaUpdate.NativeConsole]::FreeConsole()',
+    '} catch {}',
     "Write-LaunchLog 'launcher-start'",
     '$tokens = $null',
     '$parseErrors = $null',
@@ -478,7 +634,7 @@ function spawnHelper(scriptPath, spawnImpl = spawnSync) {
       'Hidden',
       '-File',
       launchPath,
-    ], { timeout: 30000, encoding: 'utf8' });
+    ], { timeout: 30000, encoding: 'utf8', windowsHide: true });
   } catch (error) {
     appendUpdateLog(logPath, `node launch failed: ${error instanceof Error ? error.message : String(error)}`);
     throw error;
@@ -511,6 +667,8 @@ module.exports = {
   readPendingUpdate,
   writePendingUpdate,
   clearPendingUpdate,
+  stagedVersionSuperseded,
+  acceptPendingUpdate,
   readUpdateError,
   clearUpdateError,
   fileMatches,

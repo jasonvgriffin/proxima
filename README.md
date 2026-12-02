@@ -1,19 +1,19 @@
 # Proxima
 
-Proxima is a single-player, turn-based game about six factions stranded on a tidally locked world. You play one faction. The others are played by the computer. This is version 0.5.0: a Windows desktop app, with a browser view used for development and tests.
+Proxima is a single-player, turn-based game about six factions stranded on a tidally locked world. You play one faction. The others are played by the computer. This is version 0.6.0: a Windows desktop app, with a browser view used for development and tests.
 
 ## Download the Windows app
 
-The executable is built by GitHub Actions on `windows-latest`. It is not signed. Version 0.5.0 is the number in `package.json`. The game reads that number. It is not copied into `src/config.ts`.
+The executable is built by GitHub Actions on `windows-latest`. It is not signed. Version 0.6.0 is the number in `package.json`. The game reads that number. It is not copied into `src/config.ts`.
 
 Pushes and pull requests build the app, run the tests, run the install/uninstall check, and upload the `.exe` files as workflow artifacts. They do not publish a release.
 
 1. Open the pull request or the Actions run.
 2. Open the **Windows build** workflow.
 3. Download the **proxima-windows** artifact.
-4. Unzip it. You get `Proxima-Setup-0.5.0.exe` (installer) and `Proxima-Portable-0.5.0.exe` (no install).
+4. Unzip it. You get `Proxima-Setup-0.6.0.exe` (installer) and `Proxima-Portable-0.6.0.exe` (no install).
 
-A GitHub Release is created only when a tag named `vX.Y.Z` is pushed, and only when that tag matches `package.json`. For this version the tag is `v0.5.0`. The workflow writes a new release and its notes, then attaches the executables from the build that passed the install/uninstall check. If that release already exists, the job fails and leaves it alone. Nothing is uploaded with `--clobber`. A newer setup upgrades an existing install in place and keeps saves.
+A GitHub Release is created only when a tag named `vX.Y.Z` is pushed, and only when that tag matches `package.json`. For this version the tag is `v0.6.0`. The workflow writes a new release and its notes, then attaches the executables from the build that passed the install/uninstall check. If that release already exists, the job fails and leaves it alone. Nothing is uploaded with `--clobber`. A newer setup upgrades an existing install in place and keeps saves.
 
 The older test release is still here and is not replaced by this process:
 
