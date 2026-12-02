@@ -205,6 +205,12 @@ describe('a staged update already installed is discarded', () => {
     expect(stagedVersionSuperseded('0.6.0', '0.5.0')).toBe(false);
     expect(stagedVersionSuperseded('0.6.0-ci.4', '0.5.0')).toBe(false);
     expect(stagedVersionSuperseded('not-a-version', '0.5.0')).toBe(false);
+    expect(stagedVersionSuperseded('0.6.0-ci.1', '0.6.0')).toBe(true);
+  });
+
+  it('compares versions without the semver package, because the upgrade job has no node_modules', () => {
+    const source = readFileSync(new URL('../shared/applyUpdate.cjs', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/require\(['"]semver['"]\)/);
   });
 
   it('clears the pending record and deletes the staged installer when that version is already running', () => {

@@ -2,7 +2,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const semver = require('semver');
 const { isInsideDir } = require('./security.cjs');
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
@@ -73,12 +72,60 @@ function clearPendingUpdate(userData) {
   fs.rmSync(pendingUpdatePath(userData), { force: true });
 }
 
+/**
+ * Compare two Proxima versions. Returns -1, 0, 1, or null when either side
+ * is not a version. A prerelease is older than the same numbers with no
+ * prerelease. This file is loaded by the upgrade job before npm ci, so it
+ * cannot require the semver package.
+ */
+function compareVersions(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  if (!a || !b) return null;
+  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+  if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
+  return comparePrerelease(a.pre, b.pre);
+}
+
+function parseVersion(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i.exec(String(value).trim());
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    pre: match[4] ? match[4].split('.') : null,
+  };
+}
+
+function comparePrerelease(left, right) {
+  if (!left && !right) return 0;
+  if (!left) return 1;
+  if (!right) return -1;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    if (left[index] == null) return -1;
+    if (right[index] == null) return 1;
+    const leftNumber = /^\d+$/.test(left[index]);
+    const rightNumber = /^\d+$/.test(right[index]);
+    if (leftNumber && rightNumber) {
+      const diff = Number(left[index]) - Number(right[index]);
+      if (diff !== 0) return diff < 0 ? -1 : 1;
+    } else if (leftNumber !== rightNumber) {
+      return leftNumber ? -1 : 1;
+    } else if (left[index] !== right[index]) {
+      return left[index] < right[index] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
 /** True when the staged installer is the running version, or older than it. */
 function stagedVersionSuperseded(pendingVersion, currentVersion) {
-  const pending = semver.valid(String(pendingVersion ?? '').trim().replace(/^v/i, ''));
-  const current = semver.valid(String(currentVersion ?? '').trim().replace(/^v/i, ''));
-  if (!pending || !current) return false;
-  return semver.lte(pending, current);
+  const compared = compareVersions(pendingVersion, currentVersion);
+  return compared != null && compared <= 0;
 }
 
 /**

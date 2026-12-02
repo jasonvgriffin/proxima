@@ -14,6 +14,7 @@ Read this before any change. Add a dated one-line rule when a review or bug teac
 - 2026-12-02: After the main process exits, a renderer, GPU, or utility process can keep Proxima.exe locked. The helper has to find those by image path, wait, then close and stop them before it says the file stayed in use.
 - 2026-12-02: Win32_Process Create leaves the update helper a console. FreeConsole in the helper and the launcher, plus windowsHide on the Node spawn, is what closes that empty window.
 - 2026-12-02: On startup, drop a staged update whose version is the running version or older, and delete the installer only when it sits inside the updates folder. A manual install of that version otherwise still says it is ready.
+- 2026-12-02: The upgrade job runs `scripts/apply-update.cjs` without `npm ci`. `shared/applyUpdate.cjs` cannot require a package such as semver, or the helper never starts.
 - 2026-12-02: Put the research control after Credits with margin-right auto. The name stays on one line, with no ellipsis, and the buttons stay against the right edge.
 
 ## General lessons (from Eve's shared app-build-lessons skill; Eve keeps this section in sync)
