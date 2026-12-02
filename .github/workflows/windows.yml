@@ -193,7 +193,7 @@ jobs:
         with:
           name: proxima-windows
           path: release
-      - name: Install v0.4.1, then self-update with the helper
+      - name: Install v0.5.0, then self-update with the helper
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

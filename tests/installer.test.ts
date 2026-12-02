@@ -31,8 +31,8 @@ describe('in-place upgrade', () => {
     expect(workflow).toContain('verify-upgrade');
     expect(workflow).toContain('verify-upgrade.ps1');
     expect(workflow).toMatch(/needs: \[windows, verify-uninstall, verify-upgrade\]/);
-    expect(script).toContain('v0.4.1');
-    expect(script).toContain('Proxima-Setup-0.4.1.exe');
+    expect(script).toContain('v0.5.0');
+    expect(script).toContain('Proxima-Setup-0.5.0.exe');
     expect(script).toContain('scripts\\apply-update.cjs');
     expect(script).toContain('--spawn');
     expect(script).toContain('apply-update.log');

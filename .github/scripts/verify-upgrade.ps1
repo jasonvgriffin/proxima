@@ -14,8 +14,8 @@
 # from this source tree against the CI installer (a higher version).
 $ErrorActionPreference = 'Stop'
 
-$PreviousRelease = 'v0.4.1'
-$PreviousAsset = 'Proxima-Setup-0.4.1.exe'
+$PreviousRelease = 'v0.5.0'
+$PreviousAsset = 'Proxima-Setup-0.5.0.exe'
 
 function Get-UninstallRoots {
   @(
@@ -283,7 +283,7 @@ while ((Get-Date) -lt $startDeadline) {
 }
 if (-not $seen) { throw "Published $PreviousRelease did not stay running (pid $($running.Id))" }
 Write-Host "Published build is running as pid $($running.Id)"
-# 0.4.1 deletes %TEMP%\Proxima on startup when no confirmed update is pending.
+# The installed build deletes %TEMP%\Proxima on startup when no confirmed update is pending.
 # Stage the installer only after that sweep, or the helper script is gone before it runs.
 Write-Host "Waiting for the startup temp sweep"
 Start-Sleep -Seconds 8
