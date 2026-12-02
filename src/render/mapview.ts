@@ -489,7 +489,7 @@ export class MapView {
     const design = unit.designId ? game.findDesign(unit.factionId, unit.designId) : undefined;
     ctx.save();
     if (ghost) ctx.globalAlpha = 0.45;
-    drawUnitSprite(ctx, px, py, 24, {
+    drawUnitSprite(ctx, px, py, 30, {
       role: unit.role as 'settler',
       domain: unit.domain as 'land',
       chassis: design?.chassis,
